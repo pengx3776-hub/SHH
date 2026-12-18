@@ -1,14 +1,14 @@
-name: Internationalization checks
+name: DApp and internationalization checks
 
 on:
   push:
     paths:
-      - "web/locales/**"
+      - "web/**"
       - "scripts/check-locales.cjs"
       - ".github/workflows/i18n.yml"
   pull_request:
     paths:
-      - "web/locales/**"
+      - "web/**"
       - "scripts/check-locales.cjs"
       - ".github/workflows/i18n.yml"
   workflow_dispatch:
@@ -17,12 +17,20 @@ permissions:
   contents: read
 
 jobs:
-  locale-validation:
+  dapp-build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate translation keys and placeholders
+      - name: Install dependencies
+        run: npm install
+      - name: Build browser DApp
+        run: npm run build
+      - name: Validate locale resources
+        working-directory: .
         run: node scripts/check-locales.cjs
