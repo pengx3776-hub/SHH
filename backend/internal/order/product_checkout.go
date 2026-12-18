@@ -4,6 +4,7 @@ import (
     "database/sql"
     "encoding/json"
     "errors"
+    "io"
     "net/http"
 )
 
@@ -24,7 +25,7 @@ func (h HTTPHandler) CreateFromProduct(w http.ResponseWriter, r *http.Request) {
         dec := json.NewDecoder(r.Body); dec.DisallowUnknownFields()
         if err := dec.Decode(&req); err != nil { http.Error(w, "invalid request", 400); return }
         var extra any
-        if err := dec.Decode(&extra); !errors.Is(err, sql.ErrNoRows) && err == nil { http.Error(w, "invalid request", 400); return }
+        if err := dec.Decode(&extra); err != io.EOF { http.Error(w, "invalid request", 400); return }
     }
     if req.ID == "" {
         var err error
