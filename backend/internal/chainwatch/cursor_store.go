@@ -3,6 +3,8 @@ package chainwatch
 import (
 	"context"
 	"database/sql"
+	"encoding/hex"
+	"strings"
 	"errors"
 	"fmt"
 	"math"
@@ -12,6 +14,18 @@ type ScanCursor struct {
 	ChainID         int64
 	ContractAddress []byte
 	NextBlock       uint64
+}
+
+func decodeContractAddress(value string) ([]byte, error) {
+	value = strings.TrimPrefix(value, "0x")
+	if len(value) != 40 {
+		return nil, errors.New("contract address must be 20-byte hex")
+	}
+	address, err := hex.DecodeString(value)
+	if err != nil {
+		return nil, errors.New("contract address must be 20-byte hex")
+	}
+	return address, nil
 }
 
 // LoadOrCreateCursor binds a chain's durable scan position to one contract.
@@ -77,7 +91,7 @@ func ScanOnce(ctx context.Context, db *sql.DB, rpc RPCClient, cfg ScanConfig, in
 	if process == nil {
 		return ScanCursor{}, ScanBatch{}, errors.New("chain log processor is required")
 	}
-	contractAddress, err := decodeAddress(cfg.ContractAddress)
+	contractAddress, err := decodeContractAddress(cfg.ContractAddress)
 	if err != nil {
 		return ScanCursor{}, ScanBatch{}, err
 	}
