@@ -5,12 +5,16 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"embed"
 	"fmt"
 	"io/fs"
 	"path"
 	"sort"
 	"strings"
 )
+
+//go:embed sql/*.sql
+var embeddedMigrations embed.FS
 
 // Runner applies ordered SQL migrations and records immutable content hashes.
 type Runner struct { DB *sql.DB; FS fs.FS; Dir string }
