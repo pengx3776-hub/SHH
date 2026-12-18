@@ -1,12 +1,12 @@
 import './style.css';
 import { getLocale, setLocale, subscribeLocale, t } from './i18n';
 
-const app = document.querySelector<HTMLDivElement>('#app');
-if (!app) throw new Error('App root element was not found');
+const root = document.querySelector<HTMLDivElement>('#app');
+if (!root) throw new Error('App root element was not found');
 
 function render(): void {
   const locale = getLocale();
-  app.innerHTML = `
+  root.innerHTML = `
     <header class="topbar">
       <a class="brand" href="#home" aria-label="SHH home"><span class="brand-mark">S</span><span>SHH</span></a>
       <nav aria-label="Primary navigation"><a href="#market">${t('nav.marketplace')}</a><a href="#orders">${t('nav.orders')}</a><a href="#merchant">${t('nav.merchant')}</a></nav>
@@ -33,7 +33,7 @@ function render(): void {
     </main>
     <footer><span>© ${new Date().getFullYear()} SHH</span><span>Built for a global Web3 economy</span></footer>
   `;
-  app.querySelector<HTMLSelectElement>('#locale')?.addEventListener('change', (event) => setLocale((event.target as HTMLSelectElement).value as 'en-US' | 'zh-CN'));
+  root.querySelector<HTMLSelectElement>('#locale')?.addEventListener('change', (event) => setLocale((event.target as HTMLSelectElement).value as 'en-US' | 'zh-CN'));
 }
 
 render();
