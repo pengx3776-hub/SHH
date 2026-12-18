@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - "backend/**"
+      - "db/**"
       - ".github/workflows/go-test.yml"
   pull_request:
     paths:
