@@ -14,7 +14,7 @@ import (
 	"github.com/pengx3776-hub/SHH/backend/internal/auth"
 )
 
-var uuidRE = regexp.MustCompile("^[0-9a-fA-F-]{36}$")
+var uuidRE = regexp.MustCompile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
 
 type productRequest struct {
 	Name           string `json:"name"`
