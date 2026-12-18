@@ -100,3 +100,50 @@ func (h HTTPHandler) List(w http.ResponseWriter, r *http.Request) {
  w.Header().Set("Content-Type","application/json")
  _=json.NewEncoder(w).Encode(items)
 }
+
+type sellerContextKey struct{}
+
+// WithAuthenticatedSeller is intended for trusted authentication middleware only.
+func WithAuthenticatedSeller(ctx context.Context, sellerID string) context.Context {
+ return context.WithValue(ctx, sellerContextKey{}, sellerID)
+}
+
+func authenticatedSeller(r *http.Request) (string, bool) {
+ sellerID, ok := r.Context().Value(sellerContextKey{}).(string)
+ return sellerID, ok && uuidPattern.MatchString(sellerID)
+}
+
+// ListSeller returns only orders assigned to the authenticated seller.
+func (h HTTPHandler) ListSeller(w http.ResponseWriter, r *http.Request) {
+ if r.Method != http.MethodGet { w.Header().Set("Allow", http.MethodGet); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+ sellerID, ok := authenticatedSeller(r)
+ if !ok { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+ if h.DB == nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+ limit:=50
+ if raw:=r.URL.Query().Get("limit"); raw!="" { n,err:=strconv.Atoi(raw); if err!=nil || n<1 || n>100 { http.Error(w,"invalid limit",http.StatusBadRequest); return }; limit=n }
+ offset:=0
+ if raw:=r.URL.Query().Get("offset"); raw!="" { n,err:=strconv.Atoi(raw); if err!=nil || n<0 || n>100000 { http.Error(w,"invalid offset",http.StatusBadRequest); return }; offset=n }
+ rows,err:=h.DB.QueryContext(r.Context(),`SELECT id::text,buyer_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text FROM orders WHERE seller_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,sellerID,limit,offset)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ defer rows.Close()
+ type sellerOrderItem struct {
+  ID string `json:"id"`
+  BuyerID string `json:"buyer_id"`
+  ChainID int64 `json:"chain_id"`
+  TokenAddress string `json:"token_address"`
+  Amount string `json:"amount"`
+  State string `json:"state"`
+  CreatedAt string `json:"created_at"`
+ }
+ items:=make([]sellerOrderItem,0)
+ for rows.Next() {
+  var item sellerOrderItem
+  if err:=rows.Scan(&item.ID,&item.BuyerID,&item.ChainID,&item.TokenAddress,&item.Amount,&item.State,&item.CreatedAt); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+  item.TokenAddress="0x"+strings.ToLower(item.TokenAddress)
+  if _,err:=hex.DecodeString(strings.TrimPrefix(item.TokenAddress,"0x")); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+  items=append(items,item)
+ }
+ if err:=rows.Err(); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(items)
+}
