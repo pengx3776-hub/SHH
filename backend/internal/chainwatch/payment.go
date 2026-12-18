@@ -42,8 +42,11 @@ func RecordFinalizedPayment(ctx context.Context, db *sql.DB, event PaymentLog, r
         if err==nil && exists { return tx.Commit() }
         return errors.New("order is not awaiting payment")
     }
-    _,err=tx.ExecContext(ctx, `INSERT INTO chain_events(chain_id,tx_hash,log_index,block_hash,order_id,finalized) VALUES($1,$2,$3,$4,$5::uuid,true) ON CONFLICT(chain_id,tx_hash,log_index) DO NOTHING`,event.ChainID,event.TxHash,event.LogIndex,event.BlockHash,event.OrderID)
+    inserted,err:=tx.ExecContext(ctx, `INSERT INTO chain_events(chain_id,tx_hash,log_index,block_hash,order_id,finalized) VALUES($1,$2,$3,$4,$5::uuid,true) ON CONFLICT(chain_id,tx_hash,log_index) DO NOTHING`,event.ChainID,event.TxHash,event.LogIndex,event.BlockHash,event.OrderID)
     if err!=nil { return fmt.Errorf("record chain event: %w",err) }
+    insertedCount,err:=inserted.RowsAffected()
+    if err!=nil { return fmt.Errorf("check chain event insert: %w",err) }
+    if insertedCount!=1 { return errors.New("chain event already indexed or conflicts with another order") }
     result,err:=tx.ExecContext(ctx, `UPDATE orders SET state='funded',compliance_hold=true,version=version+1 WHERE id=$1::uuid AND state IN ('created','payment_authorized')`,event.OrderID)
     if err!=nil { return fmt.Errorf("fund order: %w",err) }
     n,err:=result.RowsAffected()
