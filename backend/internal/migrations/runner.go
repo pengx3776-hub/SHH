@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"embed"
 	"encoding/hex"
 	"fmt"
 	"io/fs"
@@ -13,16 +12,13 @@ import (
 	"strings"
 )
 
-//go:embed sql/*.sql
-var embedded embed.FS
-
 // Runner applies ordered SQL migrations and records immutable content hashes.
 type Runner struct { DB *sql.DB; FS fs.FS; Dir string }
 
 func (r Runner) Apply(ctx context.Context) error {
 	if r.DB == nil { return fmt.Errorf("migration database is nil") }
 	filesys := r.FS
-	if filesys == nil { filesys = embedded }
+	if filesys == nil { return fmt.Errorf("migration filesystem is nil") }
 	dir := r.Dir
 	if dir == "" { dir = "sql" }
 	if _, err := r.DB.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, checksum char(64) NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil { return fmt.Errorf("create migration ledger: %w", err) }
