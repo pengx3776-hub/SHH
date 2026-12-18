@@ -50,7 +50,7 @@ func TestSessionMiddlewareRejectsExpiredOrRevokedSession(t *testing.T){
 func TestSessionMiddlewareReturnsServiceUnavailableOnDatabaseFailure(t *testing.T){
  db,mock,err:=sqlmock.New();if err!=nil{t.Fatal(err)};defer db.Close()
  now:=time.Date(2026,12,18,12,0,0,0,time.UTC)
- mock.ExpectQuery("SELECT wallet_address,chain_id FROM wallet_sessions").WithArgs(sqlmock.AnyArg(),now).WillReturnError(sqlmock.ErrCancelled)
+ mock.ExpectQuery("SELECT aw.account_id::text,ws.wallet_address,ws.chain_id FROM wallet_sessions ws JOIN account_wallets aw ON aw.wallet_address=ws.wallet_address AND aw.chain_id=ws.chain_id").WithArgs(sqlmock.AnyArg(),now).WillReturnError(sqlmock.ErrCancelled)
  next:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){t.Fatal("handler must not be called")})
  req:=httptest.NewRequest(http.MethodGet,"/private",nil);req.Header.Set("Authorization","Bearer token")
  rec:=httptest.NewRecorder();(SessionMiddleware{DB:db,Now:func()time.Time{return now},Next:next}).ServeHTTP(rec,req)
