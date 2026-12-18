@@ -262,3 +262,37 @@ func newUUID() (string,error) {
  raw:=hex.EncodeToString(b[:])
  return raw[:8]+"-"+raw[8:12]+"-"+raw[12:16]+"-"+raw[16:20]+"-"+raw[20:],nil
 }
+
+type disputeListItem struct {
+ ID string `json:"id"`
+ OrderID string `json:"order_id"`
+ OpenedBy string `json:"opened_by"`
+ Reason string `json:"reason"`
+ EvidenceRefs json.RawMessage `json:"evidence_refs"`
+ Status string `json:"status"`
+ CreatedAt string `json:"created_at"`
+ ResolvedAt *string `json:"resolved_at,omitempty"`
+}
+
+// ListDisputes returns dispute records only to the buyer or seller of the order.
+// Mount at GET /orders/{id}/disputes; POST on the same path opens a dispute.
+func (h HTTPHandler) ListDisputes(w http.ResponseWriter, r *http.Request) {
+ if r.Method!=http.MethodGet { w.Header().Set("Allow",http.MethodGet); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+ actorID,ok:=authenticatedBuyer(r); if !ok { actorID,ok=authenticatedSeller(r) }; if !ok { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+ if h.DB==nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+ id:=r.PathValue("id"); if id=="" { parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/"); if len(parts)>1 { id=parts[len(parts)-2] } }
+ if !uuidPattern.MatchString(id) { http.Error(w,"invalid order id",http.StatusBadRequest); return }
+ rows,err:=h.DB.QueryContext(r.Context(),`SELECT d.id::text,d.order_id::text,d.opened_by::text,d.reason,d.evidence_refs,d.status,d.created_at::text,d.resolved_at::text FROM order_disputes d JOIN orders o ON o.id=d.order_id WHERE d.order_id=$1 AND (o.buyer_id=$2 OR o.seller_id=$2) ORDER BY d.created_at DESC,d.id DESC`,id,actorID)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ defer rows.Close()
+ items:=make([]disputeListItem,0)
+ for rows.Next() {
+  var item disputeListItem
+  if err:=rows.Scan(&item.ID,&item.OrderID,&item.OpenedBy,&item.Reason,&item.EvidenceRefs,&item.Status,&item.CreatedAt,&item.ResolvedAt); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+  if !json.Valid(item.EvidenceRefs) { http.Error(w,"database error",http.StatusInternalServerError); return }
+  items=append(items,item)
+ }
+ if err:=rows.Err(); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(items)
+}
