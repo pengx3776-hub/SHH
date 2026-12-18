@@ -1,4 +1,4 @@
-name: Go tests
+name: Go quality checks
 
 on:
   push:
@@ -9,22 +9,43 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/go-test.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: go-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23.x"
           cache: false
-      - name: Resolve and verify Go modules
+      - name: Verify module files are tidy
         working-directory: backend
-        run: go mod tidy
+        run: go mod tidy -diff
+      - name: Verify Go formatting
+        working-directory: backend
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "These Go files need gofmt:"
+            echo "$files"
+            exit 1
+          fi
+      - name: Run go vet
+        working-directory: backend
+        run: go vet ./...
       - name: Run unit tests
         working-directory: backend
         run: go test ./...
+      - name: Run race detector
+        working-directory: backend
+        run: go test -race ./...
