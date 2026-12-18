@@ -101,3 +101,26 @@ func TestCancelRollsBackWhenInventoryRestoreFails(t *testing.T) {
 	}
 }
 
+
+func TestCancelAlreadyCancelledDoesNotRestoreStockAgain(t *testing.T) {
+	db, mock, err := sqlmock.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	buyer := "123e4567-e89b-12d3-a456-426614174002"
+	id := "123e4567-e89b-12d3-a456-426614174000"
+	mock.ExpectBegin()
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT state FROM orders WHERE id=$1 AND buyer_id=$2 FOR UPDATE")).WithArgs(id, buyer).WillReturnRows(sqlmock.NewRows([]string{"state"}).AddRow("cancelled"))
+	mock.ExpectCommit()
+	req := httptest.NewRequest(http.MethodPost, "/orders/"+id+"/cancel", nil)
+	req = req.WithContext(WithAuthenticatedBuyer(context.Background(), buyer))
+	rec := httptest.NewRecorder()
+	(HTTPHandler{DB: db}).Cancel(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("got %d: %s", rec.Code, rec.Body.String())
+	}
+	if err := mock.ExpectationsWereMet(); err != nil {
+		t.Fatal(err)
+	}
+}
