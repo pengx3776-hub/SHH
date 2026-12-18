@@ -147,3 +147,39 @@ func (h HTTPHandler) ListSeller(w http.ResponseWriter, r *http.Request) {
  w.Header().Set("Content-Type","application/json")
  _=json.NewEncoder(w).Encode(items)
 }
+
+type orderDetailItem struct {
+ ID string `json:"id"`
+ BuyerID string `json:"buyer_id"`
+ SellerID string `json:"seller_id"`
+ ChainID int64 `json:"chain_id"`
+ TokenAddress string `json:"token_address"`
+ Amount string `json:"amount"`
+ State string `json:"state"`
+ CreatedAt string `json:"created_at"`
+}
+
+// Detail exposes an order only to its authenticated buyer or seller.
+// The router should mount this handler at GET /orders/{id}.
+func (h HTTPHandler) Detail(w http.ResponseWriter, r *http.Request) {
+ if r.Method != http.MethodGet { w.Header().Set("Allow",http.MethodGet); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+ actorID,ok:=authenticatedBuyer(r)
+ if !ok { actorID,ok=authenticatedSeller(r) }
+ if !ok { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+ if h.DB==nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+ id:=r.PathValue("id")
+ if id=="" {
+  parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/")
+  if len(parts)>1 { id=parts[len(parts)-1] }
+ }
+ if !uuidPattern.MatchString(id) { http.Error(w,"invalid order id",http.StatusBadRequest); return }
+ var item orderDetailItem
+ err:=h.DB.QueryRowContext(r.Context(),`SELECT id::text,buyer_id::text,seller_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text FROM orders WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2)`,id,actorID).
+  Scan(&item.ID,&item.BuyerID,&item.SellerID,&item.ChainID,&item.TokenAddress,&item.Amount,&item.State,&item.CreatedAt)
+ if errors.Is(err,sql.ErrNoRows) { http.NotFound(w,r); return }
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ item.TokenAddress="0x"+strings.ToLower(item.TokenAddress)
+ if _,err:=hex.DecodeString(strings.TrimPrefix(item.TokenAddress,"0x")); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(item)
+}
