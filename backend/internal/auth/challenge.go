@@ -22,7 +22,7 @@ type Challenge struct {
 // NewChallenge creates a short-lived, single-use login challenge.
 // Persistence and atomic consume must be provided by the caller.
 func NewChallenge(domain, uri, address string, chainID int64, now time.Time) (Challenge, error) {
-	if domain == "" || strings.ContainsAny(domain, " /\\t\\r\\n") || chainID <= 0 || !validAddress(address) {
+	if domain == "" || strings.ContainsAny(domain, " /\\\t\r\n") || chainID <= 0 || !validAddress(address) {
 		return Challenge{}, errors.New("invalid challenge parameters")
 	}
 	parsed, err := url.Parse(uri)
