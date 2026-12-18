@@ -11,3 +11,4 @@ CREATE TABLE order_disputes (
 );
 CREATE INDEX order_disputes_order_idx ON order_disputes(order_id,created_at DESC);
 COMMIT;
+CREATE UNIQUE INDEX order_disputes_one_open_per_order ON order_disputes(order_id) WHERE status IN ('open','under_review');
