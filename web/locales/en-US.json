@@ -34,5 +34,16 @@
   "merchant.status.approved": "Approved",
   "errors.unauthorized": "Please connect and authenticate your wallet.",
   "errors.network_unavailable": "Network temporarily unavailable. Try again.",
-  "pagination.items_count": "{count, plural, one {# item} other {# items}}"
+  "pagination.items_count": "{count, plural, one {# item} other {# items}}",
+  "wallet.no_provider": "No compatible Web3 wallet was detected. Install a supported wallet extension.",
+  "wallet.invalid_account": "The wallet did not return a valid account.",
+  "wallet.connected_not_authenticated": "Wallet connected. This does not complete SHH sign-in authentication.",
+  "wallet.account_changed": "Wallet account changed. Complete SHH signature authentication again.",
+  "wallet.account_disconnected": "Wallet account disconnected.",
+  "wallet.chain_changed": "Network changed. Check that you are using an SHH-supported network.",
+  "wallet.connected_pending_auth": "Wallet connected · SHH signature sign-in not completed",
+  "wallet.preview_disconnected": "Wallet not connected · Preview mode",
+  "wallet.reconnect": "Reconnect wallet",
+  "wallet.connection_explainer": "Connecting reads the public wallet address only. Sign-in will require server-verified SIWE authentication.",
+  "wallet.no_secrets_or_approvals": "SHH will not request your seed phrase, private key, or token approvals."
 }
