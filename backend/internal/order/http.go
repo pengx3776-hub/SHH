@@ -366,6 +366,12 @@ func (h HTTPHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "order state conflict", http.StatusConflict)
 		return
 	}
+	// Restore only inventory actually reserved by this order.
+	_, err = tx.ExecContext(r.Context(), `UPDATE products p SET stock_available=p.stock_available+o.stock_reserved FROM orders o WHERE o.id=$1 AND o.product_id=p.id AND o.stock_reserved>0 AND p.stock_available IS NOT NULL`, id)
+	if err != nil {
+		http.Error(w, "inventory restore failed", http.StatusInternalServerError)
+		return
+	}
 	_, err = tx.ExecContext(r.Context(), `INSERT INTO order_audit(order_id,actor_id,action,old_state,new_state) VALUES ($1,$2,'cancel','created','cancelled')`, id, buyerID)
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
