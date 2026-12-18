@@ -1,5 +1,5 @@
 import './style.css';
-import { getLocale, setLocale, subscribeLocale, t } from './i18n';
+import { getLocale, setLocale, subscribeLocale } from './i18n';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('App root element was not found');
