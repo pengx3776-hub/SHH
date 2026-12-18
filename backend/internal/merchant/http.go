@@ -116,31 +116,75 @@ func (h Handler) Mine(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(p)
 }
 
-
 // ReviewApplication is restricted to accounts explicitly provisioned with
 // merchant_reviewer or platform_admin. Wallet authentication alone is not
 // sufficient to perform privileged review actions.
 func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost { w.Header().Set("Allow", http.MethodPost); http.Error(w, "method not allowed", 405); return }
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, "method not allowed", 405)
+		return
+	}
 	identity, ok := auth.SessionFromContext(r.Context())
-	if !ok || identity.AccountID == "" { http.Error(w, "unauthorized", 401); return }
-	if h.DB == nil { http.Error(w, "service unavailable", 503); return }
+	if !ok || identity.AccountID == "" {
+		http.Error(w, "unauthorized", 401)
+		return
+	}
+	if h.DB == nil {
+		http.Error(w, "service unavailable", 503)
+		return
+	}
 	id := r.PathValue("account_id")
-	if id == "" { parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/"); if len(parts)>0 { id=parts[len(parts)-1] } }
-	if !uuidRE.MatchString(id) { http.Error(w, "invalid account id", 400); return }
-	r.Body = http.MaxBytesReader(w, r.Body, 8*1024); defer r.Body.Close()
-	dec := json.NewDecoder(r.Body); dec.DisallowUnknownFields()
-	var req struct { Decision string `json:"decision"`; Note string `json:"note"` }
-	if err:=dec.Decode(&req); err!=nil { http.Error(w,"invalid request",400); return }
-	var extra any; if err:=dec.Decode(&extra); !errors.Is(err,io.EOF) { http.Error(w,"invalid request",400); return }
+	if id == "" {
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		if len(parts) > 0 {
+			id = parts[len(parts)-1]
+		}
+	}
+	if !uuidRE.MatchString(id) {
+		http.Error(w, "invalid account id", 400)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 8*1024)
+	defer r.Body.Close()
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	var req struct {
+		Decision string `json:"decision"`
+		Note     string `json:"note"`
+	}
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "invalid request", 400)
+		return
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		http.Error(w, "invalid request", 400)
+		return
+	}
 	req.Note = strings.TrimSpace(req.Note)
-	if req.Decision != "approve" && req.Decision != "reject" { http.Error(w,"invalid decision",400); return }
-	if len([]rune(req.Note)) > 1000 { http.Error(w,"review note too long",400); return }
-	status := "approved"; if req.Decision == "reject" { status = "rejected" }
-	result,err:=h.DB.ExecContext(r.Context(), `UPDATE merchant_profiles SET status=$3,review_note=NULLIF($4,''),reviewed_by=$2::uuid,reviewed_at=now(),updated_at=now() WHERE account_id=$1::uuid AND status='pending' AND EXISTS (SELECT 1 FROM account_roles WHERE account_id=$2::uuid AND role IN ('platform_admin','merchant_reviewer'))`, id, identity.AccountID, status, req.Note)
-	if err!=nil { http.Error(w,"application review unavailable",500); return }
-	n,_:=result.RowsAffected()
-	if n==0 { http.Error(w,"application not found, not pending, or reviewer not authorized",403); return }
-	w.Header().Set("Content-Type","application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"status":status})
+	if req.Decision != "approve" && req.Decision != "reject" {
+		http.Error(w, "invalid decision", 400)
+		return
+	}
+	if len([]rune(req.Note)) > 1000 {
+		http.Error(w, "review note too long", 400)
+		return
+	}
+	status := "approved"
+	if req.Decision == "reject" {
+		status = "rejected"
+	}
+	result, err := h.DB.ExecContext(r.Context(), `UPDATE merchant_profiles SET status=$3,review_note=NULLIF($4,''),reviewed_by=$2::uuid,reviewed_at=now(),updated_at=now() WHERE account_id=$1::uuid AND status='pending' AND EXISTS (SELECT 1 FROM account_roles WHERE account_id=$2::uuid AND role IN ('platform_admin','merchant_reviewer'))`, id, identity.AccountID, status, req.Note)
+	if err != nil {
+		http.Error(w, "application review unavailable", 500)
+		return
+	}
+	n, _ := result.RowsAffected()
+	if n == 0 {
+		http.Error(w, "application not found, not pending, or reviewer not authorized", 403)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": status})
 }
