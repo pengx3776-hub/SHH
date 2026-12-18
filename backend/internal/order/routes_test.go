@@ -16,6 +16,7 @@ func TestRegisterRoutesMountsOrderEndpoints(t *testing.T) {
 		{http.MethodGet, "/api/seller/orders"},
 		{http.MethodGet, "/api/orders/00000000-0000-4000-8000-000000000001"},
 		{http.MethodPost, "/api/orders/00000000-0000-4000-8000-000000000001/delivery"},
+		{http.MethodPost, "/api/orders/00000000-0000-4000-8000-000000000001/confirm-receipt"},
 		{http.MethodPost, "/api/orders/00000000-0000-4000-8000-000000000001/cancel"},
 		{http.MethodGet, "/api/orders/00000000-0000-4000-8000-000000000001/disputes"},
 		{http.MethodPost, "/api/orders/00000000-0000-4000-8000-000000000001/disputes"},
