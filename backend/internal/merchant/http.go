@@ -200,7 +200,7 @@ func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	var authorized bool
-	if err = tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM account_roles WHERE account_id=$1::uuid AND role IN ('platform_admin','merchant_reviewer'))`, identity.AccountID).Scan(&authorized); err != nil || !authorized {
+	if err = tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM account_roles WHERE account_id=$1::uuid AND (role='platform_admin' OR (role='merchant_reviewer' AND $2 IN ('approve','reject'))))`, identity.AccountID, req.Decision).Scan(&authorized); err != nil || !authorized {
 		http.Error(w, "reviewer not authorized", 403)
 		return
 	}
