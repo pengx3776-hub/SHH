@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"net/http"
+	"os"
+	"strconv"
 	"time"
 
+	"github.com/pengx3776-hub/SHH/backend/internal/auth"
 	"github.com/pengx3776-hub/SHH/backend/internal/merchant"
 	"github.com/pengx3776-hub/SHH/backend/internal/order"
 )
@@ -33,6 +36,26 @@ func NewHandler(db *sql.DB) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ready"})
 	})
+
+	chainID, _ := strconv.ParseInt(os.Getenv("AUTH_CHAIN_ID"), 10, 64)
+	challengeStore := auth.PostgresChallengeStore{DB: db}
+	sessionIssuer := auth.PostgresSessionIssuer{DB: db}
+	mux.Handle("POST /api/auth/challenge", auth.ChallengeHandler{
+		Store: challengeStore,
+		Domain: os.Getenv("AUTH_DOMAIN"),
+		URI: os.Getenv("AUTH_URI"),
+		ChainID: chainID,
+	})
+	mux.Handle("POST /api/auth/login", auth.LoginHandler{
+		Store: challengeStore,
+		Verifier: auth.EIP4361Verifier{},
+		Sessions: sessionIssuer,
+	})
+	mux.Handle("POST /api/auth/logout", auth.SessionMiddleware{
+		DB: db,
+		Next: auth.LogoutHandler{Revoker: sessionIssuer},
+	})
+
 	merchant.RegisterRoutes(mux, db)
 	order.RegisterRoutes(mux, db)
 	return mux
