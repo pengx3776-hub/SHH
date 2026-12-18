@@ -53,3 +53,12 @@ func TestChallengeHandlerRejectsInvalidAddressAndMethod(t *testing.T) {
 		t.Fatalf("got %d, want 405", rec.Code)
 	}
 }
+
+func TestChallengeHandlerSetsNoStoreHeaders(t *testing.T) {
+	store := &memoryStore{}
+	h := ChallengeHandler{Store: store, Domain: "example.com", URI: "https://example.com/login", ChainID: 1}
+	req := httptest.NewRequest(http.MethodPost, "/auth/challenge", strings.NewReader(`{"address":"0x1111111111111111111111111111111111111111"}`))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assertAuthNoStoreHeaders(t, rec)
+}
