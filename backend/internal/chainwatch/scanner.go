@@ -34,6 +34,8 @@ func (c RPCClient) ScanSafeLogs(ctx context.Context, cfg ScanConfig, from uint64
     for _,log:=range logs {
         if !strings.EqualFold(log.Address,cfg.ContractAddress) { return ScanBatch{},errors.New("RPC returned log from unexpected contract") }
         if len(log.Topics)==0 || !strings.EqualFold(log.Topics[0],cfg.EventTopic) { return ScanBatch{},errors.New("RPC returned log with unexpected event topic") }
+        height, ok := new(big.Int).SetString(strings.TrimPrefix(log.BlockNumber, "0x"), 16)
+        if !strings.HasPrefix(log.BlockNumber, "0x") || !ok || !height.IsUint64() || height.Uint64() < from || height.Uint64() > to { return ScanBatch{}, errors.New("RPC returned log outside requested block range") }
         if log.Removed { return ScanBatch{},errors.New("RPC returned removed log in safe scan range") }
     }
     return ScanBatch{FromBlock:from,ToBlock:to,SafeHead:safeHead,Logs:logs},nil
