@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: go-checks-${{ github.workflow }}-${{ github.ref }}
@@ -33,19 +33,9 @@ jobs:
       - name: Verify module files are tidy
         working-directory: backend
         run: go mod tidy -diff
-      - name: Auto-format Go sources
+      - name: Verify Go formatting
         working-directory: backend
-        run: gofmt -w .
-      - name: Commit formatting fixes on trusted main pushes
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          if ! git diff --quiet -- backend; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add backend
-            git commit -m "chore: apply gofmt automatically"
-            git push
-          fi
+        run: test -z "$(gofmt -l .)"
       - name: Run go vet
         working-directory: backend
         run: go vet ./...
