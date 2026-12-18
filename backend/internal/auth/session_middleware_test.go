@@ -1,6 +1,7 @@
 package auth
 
 import (
+ "database/sql"
  "net/http"
  "net/http/httptest"
  "regexp"
@@ -38,10 +39,21 @@ func TestSessionMiddlewareLoadsIdentityAndAddsContext(t *testing.T){
 func TestSessionMiddlewareRejectsExpiredOrRevokedSession(t *testing.T){
  db,mock,err:=sqlmock.New();if err!=nil{t.Fatal(err)};defer db.Close()
  now:=time.Date(2026,12,18,12,0,0,0,time.UTC)
+ mock.ExpectQuery("SELECT wallet_address,chain_id FROM wallet_sessions").WithArgs(sqlmock.AnyArg(),now).WillReturnError(sql.ErrNoRows)
+ next:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){t.Fatal("handler must not be called")})
+ req:=httptest.NewRequest(http.MethodGet,"/private",nil);req.Header.Set("Authorization","Bearer expired-or-revoked")
+ rec:=httptest.NewRecorder();(SessionMiddleware{DB:db,Now:func()time.Time{return now},Next:next}).ServeHTTP(rec,req)
+ if rec.Code!=http.StatusUnauthorized{t.Fatalf("got %d, want 401",rec.Code)}
+ if err:=mock.ExpectationsWereMet();err!=nil{t.Fatal(err)}
+}
+
+func TestSessionMiddlewareReturnsServiceUnavailableOnDatabaseFailure(t *testing.T){
+ db,mock,err:=sqlmock.New();if err!=nil{t.Fatal(err)};defer db.Close()
+ now:=time.Date(2026,12,18,12,0,0,0,time.UTC)
  mock.ExpectQuery("SELECT wallet_address,chain_id FROM wallet_sessions").WithArgs(sqlmock.AnyArg(),now).WillReturnError(sqlmock.ErrCancelled)
  next:=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){t.Fatal("handler must not be called")})
  req:=httptest.NewRequest(http.MethodGet,"/private",nil);req.Header.Set("Authorization","Bearer token")
  rec:=httptest.NewRecorder();(SessionMiddleware{DB:db,Now:func()time.Time{return now},Next:next}).ServeHTTP(rec,req)
- if rec.Code!=http.StatusServiceUnavailable{t.Fatalf("got %d",rec.Code)}
+ if rec.Code!=http.StatusServiceUnavailable{t.Fatalf("got %d, want 503",rec.Code)}
  if err:=mock.ExpectationsWereMet();err!=nil{t.Fatal(err)}
 }
