@@ -93,6 +93,8 @@ func (h Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "id generation failed", 500)
 		return
 	}
+	b[6] = (b[6] & 0x0f) | 0x40
+	b[8] = (b[8] & 0x3f) | 0x80
 	id := hex.EncodeToString(b[:])
 	productID := id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
 	token, _ := hex.DecodeString(p.TokenAddress)
@@ -124,7 +126,7 @@ func (h Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "service unavailable", 503)
 		return
 	}
-	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,name,slug,description,category,delivery_type,delivery_terms,chain_id,'0x'||encode(token_address,'hex'),price_base_units::text,status,created_at::text FROM products WHERE status='active' ORDER BY created_at DESC,id DESC LIMIT 100`)
+	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,name,slug,description,category,delivery_type,delivery_terms,chain_id,'0x'||encode(token_address,'hex'),price_base_units::text,status,created_at::text FROM products WHERE status='active' AND EXISTS (SELECT 1 FROM merchant_profiles m WHERE m.account_id=products.merchant_account_id AND m.status='approved') ORDER BY created_at DESC,id DESC LIMIT 100`)
 	if err != nil {
 		http.Error(w, "database error", 500)
 		return
@@ -240,8 +242,12 @@ func (h Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "product could not be updated", 409)
 		return
 	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
+	n, err := result.RowsAffected()
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	if n != 1 {
 		http.NotFound(w, r)
 		return
 	}
@@ -302,8 +308,12 @@ func (h Handler) SetProductStatus(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "product status could not be changed", 409)
 		return
 	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
+	n, err := result.RowsAffected()
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	if n != 1 {
 		http.NotFound(w, r)
 		return
 	}
