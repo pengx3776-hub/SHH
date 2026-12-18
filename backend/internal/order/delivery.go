@@ -26,7 +26,7 @@ func (h HTTPHandler) MarkDelivered(w http.ResponseWriter, r *http.Request) {
     dec := json.NewDecoder(r.Body); dec.DisallowUnknownFields()
     if err := dec.Decode(&req); err != nil { http.Error(w, "invalid request", 400); return }
     var extra any
-    if err := dec.Decode(&extra); err != nil && !errors.Is(err, io.EOF) { http.Error(w, "invalid request", 400); return }
+    if err := dec.Decode(&extra); err != io.EOF { http.Error(w, "invalid request", 400); return }
     req.DeliveryRef = strings.TrimSpace(req.DeliveryRef)
     if len(req.DeliveryRef) < 8 || len(req.DeliveryRef) > 512 { http.Error(w, "invalid delivery reference", 400); return }
     tx, err := h.DB.BeginTx(r.Context(), nil)
