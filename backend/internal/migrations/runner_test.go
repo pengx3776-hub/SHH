@@ -15,7 +15,6 @@ func TestApplyRequiresDatabase(t *testing.T) {
 
 func TestApplyRequiresFilesystem(t *testing.T) {
 	db, mock, err := sqlmock.New(); if err != nil { t.Fatal(err) }; defer db.Close()
-	mock.ExpectExec("CREATE TABLE IF NOT EXISTS schema_migrations").WillReturnResult(sqlmock.NewResult(0, 0))
 	err = (Runner{DB: db}).Apply(context.Background())
 	if err == nil { t.Fatal("expected nil filesystem error") }
 	if err := mock.ExpectationsWereMet(); err != nil { t.Fatal(err) }
