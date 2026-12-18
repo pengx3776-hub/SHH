@@ -1,0 +1,62 @@
+package merchant
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/pengx3776-hub/SHH/backend/internal/auth"
+)
+
+type Handler struct { DB *sql.DB }
+var slugPattern = regexp.MustCompile("^[a-z0-9]+(-[a-z0-9]+)*$")
+
+type applicationRequest struct {
+	StoreName string `json:"store_name"`
+	Slug string `json:"slug"`
+	Category string `json:"category"`
+	Description string `json:"description"`
+	PublicContact string `json:"public_contact"`
+}
+
+func (h Handler) Apply(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost { w.Header().Set("Allow", http.MethodPost); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+	identity, ok := auth.SessionFromContext(r.Context())
+	if !ok || identity.AccountID == "" { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+	if h.DB == nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+	r.Body = http.MaxBytesReader(w,r.Body,12*1024); defer r.Body.Close()
+	dec := json.NewDecoder(r.Body); dec.DisallowUnknownFields()
+	var req applicationRequest
+	if err:=dec.Decode(&req); err!=nil { http.Error(w,"invalid request",http.StatusBadRequest); return }
+	var extra any
+	if err:=dec.Decode(&extra); !errors.Is(err,io.EOF) { http.Error(w,"invalid request",http.StatusBadRequest); return }
+	req.StoreName=strings.TrimSpace(req.StoreName); req.Slug=strings.TrimSpace(strings.ToLower(req.Slug)); req.Description=strings.TrimSpace(req.Description); req.PublicContact=strings.TrimSpace(req.PublicContact)
+	if len([]rune(req.StoreName))<2 || len([]rune(req.StoreName))>80 || !slugPattern.MatchString(req.Slug) || len(req.Slug)>80 || len([]rune(req.Description))<20 || len([]rune(req.Description))>4000 || len(req.PublicContact)<3 || len(req.PublicContact)>160 { http.Error(w,"invalid application fields",http.StatusBadRequest); return }
+	switch req.Category { case "software","development","design","technical","digital_goods","other": default: http.Error(w,"invalid category",http.StatusBadRequest); return }
+	_,err:=h.DB.ExecContext(r.Context(),`INSERT INTO merchant_profiles(account_id,store_name,slug,category,description,public_contact,status) VALUES($1,$2,$3,$4,$5,$6,'pending') ON CONFLICT(account_id) DO UPDATE SET store_name=EXCLUDED.store_name,slug=EXCLUDED.slug,category=EXCLUDED.category,description=EXCLUDED.description,public_contact=EXCLUDED.public_contact,status='pending',review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now() WHERE merchant_profiles.status IN ('rejected','pending')`,identity.AccountID,req.StoreName,req.Slug,req.Category,req.Description,req.PublicContact)
+	if err!=nil { http.Error(w,"application could not be saved",http.StatusConflict); return }
+	w.Header().Set("Content-Type","application/json"); w.WriteHeader(http.StatusAccepted); _=json.NewEncoder(w).Encode(map[string]string{"status":"pending"})
+}
+
+type profile struct {
+	StoreName string `json:"store_name"`
+	Slug string `json:"slug"`
+	Category string `json:"category"`
+	Description string `json:"description"`
+	Status string `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
+}
+func (h Handler) Mine(w http.ResponseWriter,r *http.Request) {
+	if r.Method!=http.MethodGet { w.Header().Set("Allow",http.MethodGet); http.Error(w,"method not allowed",405); return }
+	identity,ok:=auth.SessionFromContext(r.Context()); if !ok || identity.AccountID=="" { http.Error(w,"unauthorized",401); return }
+	if h.DB==nil { http.Error(w,"service unavailable",503); return }
+	var p profile
+	err:=h.DB.QueryRowContext(r.Context(),`SELECT store_name,slug,category,description,status,created_at FROM merchant_profiles WHERE account_id=$1`,identity.AccountID).Scan(&p.StoreName,&p.Slug,&p.Category,&p.Description,&p.Status,&p.CreatedAt)
+	if errors.Is(err,sql.ErrNoRows) { http.NotFound(w,r); return }; if err!=nil { http.Error(w,"database error",500); return }
+	w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(p)
+}
