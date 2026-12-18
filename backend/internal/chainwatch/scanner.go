@@ -9,7 +9,7 @@ import (
 )
 
 type ScanConfig struct { ChainID int64; ContractAddress string; EventTopic string; Confirmations uint64; MaxBlockRange uint64 }
-type ScanBatch struct { FromBlock uint64; ToBlock uint64; SafeHead uint64; Logs []RPCLog }
+type ScanBatch struct { FromBlock uint64; ToBlock uint64; SafeHead uint64; Logs []RPCLog; HasRange bool }
 
 // ScanSafeLogs fetches only a bounded range behind the confirmation safety
 // margin. It validates the RPC network and every returned log's contract and
@@ -35,5 +35,5 @@ func (c RPCClient) ScanSafeLogs(ctx context.Context, cfg ScanConfig, from uint64
         if len(log.Topics)==0 || !strings.EqualFold(log.Topics[0],cfg.EventTopic) { return ScanBatch{},errors.New("RPC returned log with unexpected event topic") }
         if log.Removed { return ScanBatch{},errors.New("RPC returned removed log in safe scan range") }
     }
-    return ScanBatch{FromBlock:from,ToBlock:to,SafeHead:safeHead,Logs:logs},nil
+    return ScanBatch{FromBlock:from,ToBlock:to,SafeHead:safeHead,Logs:logs,HasRange:true},nil
 }
