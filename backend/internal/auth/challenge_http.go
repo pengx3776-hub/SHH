@@ -20,6 +20,7 @@ type ChallengeHandler struct {
 // ServeHTTP issues a short-lived SIWE challenge for a server-configured
 // domain, URI and chain. Clients cannot choose the trusted origin or chain.
 func (h ChallengeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setAuthNoStoreHeaders(w)
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
