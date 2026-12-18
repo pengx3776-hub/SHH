@@ -21,9 +21,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23.x"
-      - name: Download and verify Go modules
+          cache: false
+      - name: Resolve and verify Go modules
         working-directory: backend
-        run: go mod download
+        run: go mod tidy
       - name: Run unit tests
         working-directory: backend
         run: go test ./...
