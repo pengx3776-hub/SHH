@@ -30,6 +30,7 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB) {
 	mux.Handle("GET /api/orders", protect(http.HandlerFunc(h.List)))
 	mux.Handle("GET /api/seller/orders", protect(http.HandlerFunc(h.ListSeller)))
 	mux.Handle("POST /api/orders/{id}/delivery", protect(http.HandlerFunc(h.MarkDelivered)))
+	mux.Handle("POST /api/orders/{id}/confirm-receipt", protect(http.HandlerFunc(h.ConfirmReceipt)))
 	mux.Handle("GET /api/orders/{id}", protect(http.HandlerFunc(h.Detail)))
 	mux.Handle("POST /api/orders/{id}/cancel", protect(http.HandlerFunc(h.Cancel)))
 	mux.Handle("GET /api/orders/{id}/disputes", protect(http.HandlerFunc(h.ListDisputes)))
