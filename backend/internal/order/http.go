@@ -183,3 +183,38 @@ func (h HTTPHandler) Detail(w http.ResponseWriter, r *http.Request) {
  w.Header().Set("Content-Type","application/json")
  _=json.NewEncoder(w).Encode(item)
 }
+
+// Cancel permits the authenticated buyer to cancel an order that is still
+// in the created state and has no indexed chain events. The production
+// payment flow must additionally prevent cancellation while a payment
+// session is active or chain indexing is delayed.
+func (h HTTPHandler) Cancel(w http.ResponseWriter, r *http.Request) {
+ if r.Method != http.MethodPost { w.Header().Set("Allow",http.MethodPost); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+ buyerID,ok:=authenticatedBuyer(r)
+ if !ok { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+ if h.DB==nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+ id:=r.PathValue("id")
+ if id=="" { parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/"); if len(parts)>1 { id=parts[len(parts)-2] } }
+ if !uuidPattern.MatchString(id) { http.Error(w,"invalid order id",http.StatusBadRequest); return }
+ tx,err:=h.DB.BeginTx(r.Context(),nil)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ defer tx.Rollback()
+ var state string
+ err=tx.QueryRowContext(r.Context(),`SELECT state FROM orders WHERE id=$1 AND buyer_id=$2 FOR UPDATE`,id,buyerID).Scan(&state)
+ if errors.Is(err,sql.ErrNoRows) { http.NotFound(w,r); return }
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ if state!="created" { http.Error(w,"order cannot be cancelled",http.StatusConflict); return }
+ var hasEvents bool
+ err=tx.QueryRowContext(r.Context(),`SELECT EXISTS(SELECT 1 FROM chain_events WHERE order_id=$1)`,id).Scan(&hasEvents)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ if hasEvents { http.Error(w,"order has chain activity",http.StatusConflict); return }
+ result,err:=tx.ExecContext(r.Context(),`UPDATE orders SET state='cancelled',version=version+1 WHERE id=$1 AND buyer_id=$2 AND state='created'`,id,buyerID)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ changed,err:=result.RowsAffected()
+ if err!=nil || changed!=1 { http.Error(w,"order state conflict",http.StatusConflict); return }
+ _,err=tx.ExecContext(r.Context(),`INSERT INTO order_audit(order_id,actor_id,action,old_state,new_state) VALUES ($1,$2,'cancel','created','cancelled')`,id,buyerID)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ if err=tx.Commit(); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(map[string]string{"status":"cancelled"})
+}
