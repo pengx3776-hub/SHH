@@ -26,6 +26,7 @@ type productRequest struct {
 	ChainID        int64  `json:"chain_id"`
 	TokenAddress   string `json:"token_address"`
 	PriceBaseUnits string `json:"price_base_units"`
+	StockAvailable *int64 `json:"stock_available"`
 }
 
 func (h Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +83,10 @@ func (h Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid category", 400)
 		return
 	}
+	if p.StockAvailable != nil && *p.StockAvailable < 0 {
+		http.Error(w, "invalid stock", 400)
+		return
+	}
 	switch p.DeliveryType {
 	case "digital", "service", "physical":
 	default:
@@ -99,10 +104,10 @@ func (h Handler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 	productID := id[:8] + "-" + id[8:12] + "-" + id[12:16] + "-" + id[16:20] + "-" + id[20:]
 	token, _ := hex.DecodeString(p.TokenAddress)
 	var status string
-	err := h.DB.QueryRowContext(r.Context(), `INSERT INTO products(id,merchant_account_id,name,slug,description,category,delivery_type,delivery_terms,chain_id,token_address,price_base_units,status)
-SELECT $1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11::numeric,'draft'
+	err := h.DB.QueryRowContext(r.Context(), `INSERT INTO products(id,merchant_account_id,name,slug,description,category,delivery_type,delivery_terms,chain_id,token_address,price_base_units,status,stock_available)
+SELECT $1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11::numeric,'draft',$12
 WHERE EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=$2::uuid AND status='approved')
-RETURNING status`, productID, identity.AccountID, p.Name, p.Slug, p.Description, p.Category, p.DeliveryType, p.DeliveryTerms, p.ChainID, token, p.PriceBaseUnits).Scan(&status)
+RETURNING status`, productID, identity.AccountID, p.Name, p.Slug, p.Description, p.Category, p.DeliveryType, p.DeliveryTerms, p.ChainID, token, p.PriceBaseUnits,p.StockAvailable).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, "approved merchant profile required", 403)
 		return
@@ -230,6 +235,10 @@ func (h Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid category", 400)
 		return
 	}
+	if p.StockAvailable != nil && *p.StockAvailable < 0 {
+		http.Error(w, "invalid stock", 400)
+		return
+	}
 	switch p.DeliveryType {
 	case "digital", "service", "physical":
 	default:
@@ -237,7 +246,7 @@ func (h Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, _ := hex.DecodeString(p.TokenAddress)
-	result, err := h.DB.ExecContext(r.Context(), `UPDATE products SET name=$3,slug=$4,description=$5,category=$6,delivery_type=$7,delivery_terms=$8,chain_id=$9,token_address=$10,price_base_units=$11::numeric,updated_at=now() WHERE id=$1::uuid AND merchant_account_id=$2::uuid AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=$2::uuid AND status='approved') AND status IN ('draft','paused','rejected')`, id, identity.AccountID, p.Name, p.Slug, p.Description, p.Category, p.DeliveryType, p.DeliveryTerms, p.ChainID, token, p.PriceBaseUnits)
+	result, err := h.DB.ExecContext(r.Context(), `UPDATE products SET name=$3,slug=$4,description=$5,category=$6,delivery_type=$7,delivery_terms=$8,chain_id=$9,token_address=$10,price_base_units=$11::numeric,stock_available=COALESCE($12,stock_available),updated_at=now() WHERE id=$1::uuid AND merchant_account_id=$2::uuid AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=$2::uuid AND status='approved') AND status IN ('draft','paused','rejected')`, id, identity.AccountID, p.Name, p.Slug, p.Description, p.Category, p.DeliveryType, p.DeliveryTerms, p.ChainID, token, p.PriceBaseUnits,p.StockAvailable)
 	if err != nil {
 		http.Error(w, "product could not be updated", 409)
 		return
