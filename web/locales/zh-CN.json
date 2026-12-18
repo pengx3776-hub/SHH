@@ -34,5 +34,16 @@
   "merchant.status.approved": "已批准",
   "errors.unauthorized": "请连接钱包并完成身份验证。",
   "errors.network_unavailable": "网络暂时不可用，请稍后重试。",
-  "pagination.items_count": "{count, plural, one {# 项} other {# 项}}"
+  "pagination.items_count": "{count, plural, one {# 项} other {# 项}}",
+  "wallet.no_provider": "未检测到兼容的 Web3 钱包，请安装支持的钱包扩展。",
+  "wallet.invalid_account": "钱包未返回有效账户地址。",
+  "wallet.connected_not_authenticated": "钱包已连接，但尚未完成 SHH 登录身份验证。",
+  "wallet.account_changed": "钱包账户已切换，请重新完成 SHH 签名认证。",
+  "wallet.account_disconnected": "钱包账户已断开连接。",
+  "wallet.chain_changed": "网络已切换，请确认使用 SHH 支持的网络。",
+  "wallet.connected_pending_auth": "钱包已连接 · 尚未完成 SHH 签名登录",
+  "wallet.preview_disconnected": "钱包未连接 · 预览模式",
+  "wallet.reconnect": "重新连接钱包",
+  "wallet.connection_explainer": "连接钱包仅读取公开钱包地址；正式登录仍需服务端验证 SIWE 签名。",
+  "wallet.no_secrets_or_approvals": "SHH 不会索取助记词、私钥，也不会请求代币授权。"
 }
