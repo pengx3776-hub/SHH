@@ -48,6 +48,9 @@ jobs:
       - name: Run go vet
         working-directory: backend
         run: go vet ./...
+      - name: Build server binary
+        working-directory: backend
+        run: go build ./cmd/server
       - name: Run unit tests
         working-directory: backend
         run: go test ./...
