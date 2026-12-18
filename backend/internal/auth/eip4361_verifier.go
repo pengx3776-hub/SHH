@@ -96,7 +96,7 @@ func parseSIWEMessage(message string) (SIWEClaims, time.Time, time.Time, time.Ti
 	}
 	domain := strings.TrimSuffix(lines[0], suffix)
 	address := lines[1]
-	if domain == "" || strings.ContainsAny(domain, " /\\t") || !validAddress(address) {
+	if domain == "" || strings.ContainsAny(domain, " /\t") || !validAddress(address) {
 		return fail(errors.New("invalid SIWE domain or address"))
 	}
 
