@@ -39,6 +39,8 @@ type orderListItem struct {
 	Amount       string `json:"amount"`
 	State        string `json:"state"`
 	CreatedAt    string `json:"created_at"`
+	Quantity int64 `json:"quantity"`
+	ProductID *string `json:"product_id"`
 }
 
 func authenticatedBuyer(r *http.Request) (string, bool) {
@@ -123,7 +125,7 @@ func (h HTTPHandler) List(w http.ResponseWriter, r *http.Request) {
 		}
 		offset = n
 	}
-	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,seller_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text FROM orders WHERE buyer_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, buyerID, limit, offset)
+	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,seller_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text,quantity,product_id::text FROM orders WHERE buyer_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, buyerID, limit, offset)
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
@@ -132,7 +134,7 @@ func (h HTTPHandler) List(w http.ResponseWriter, r *http.Request) {
 	items := make([]orderListItem, 0)
 	for rows.Next() {
 		var item orderListItem
-		if err := rows.Scan(&item.ID, &item.SellerID, &item.ChainID, &item.TokenAddress, &item.Amount, &item.State, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.SellerID, &item.ChainID, &item.TokenAddress, &item.Amount, &item.State, &item.CreatedAt, &item.Quantity, &item.ProductID); err != nil {
 			http.Error(w, "database error", http.StatusInternalServerError)
 			return
 		}
@@ -197,7 +199,7 @@ func (h HTTPHandler) ListSeller(w http.ResponseWriter, r *http.Request) {
 		}
 		offset = n
 	}
-	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,buyer_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text FROM orders WHERE seller_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, sellerID, limit, offset)
+	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,buyer_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text,quantity,product_id::text FROM orders WHERE seller_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`, sellerID, limit, offset)
 	if err != nil {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
@@ -211,11 +213,13 @@ func (h HTTPHandler) ListSeller(w http.ResponseWriter, r *http.Request) {
 		Amount       string `json:"amount"`
 		State        string `json:"state"`
 		CreatedAt    string `json:"created_at"`
+	Quantity int64 `json:"quantity"`
+	ProductID *string `json:"product_id"`
 	}
 	items := make([]sellerOrderItem, 0)
 	for rows.Next() {
 		var item sellerOrderItem
-		if err := rows.Scan(&item.ID, &item.BuyerID, &item.ChainID, &item.TokenAddress, &item.Amount, &item.State, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.BuyerID, &item.ChainID, &item.TokenAddress, &item.Amount, &item.State, &item.CreatedAt, &item.Quantity, &item.ProductID); err != nil {
 			http.Error(w, "database error", http.StatusInternalServerError)
 			return
 		}
@@ -243,6 +247,8 @@ type orderDetailItem struct {
 	Amount       string `json:"amount"`
 	State        string `json:"state"`
 	CreatedAt    string `json:"created_at"`
+	Quantity int64 `json:"quantity"`
+	ProductID *string `json:"product_id"`
 }
 
 // Detail exposes an order only to its authenticated buyer or seller.
@@ -277,8 +283,8 @@ func (h HTTPHandler) Detail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var item orderDetailItem
-	err := h.DB.QueryRowContext(r.Context(), `SELECT id::text,buyer_id::text,seller_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text FROM orders WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2)`, id, actorID).
-		Scan(&item.ID, &item.BuyerID, &item.SellerID, &item.ChainID, &item.TokenAddress, &item.Amount, &item.State, &item.CreatedAt)
+	err := h.DB.QueryRowContext(r.Context(), `SELECT id::text,buyer_id::text,seller_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text,quantity,product_id::text FROM orders WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2)`, id, actorID).
+		Scan(&item.ID, &item.BuyerID, &item.SellerID, &item.ChainID, &item.TokenAddress, &item.Amount, &item.State, &item.CreatedAt, &item.Quantity, &item.ProductID)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 		return
