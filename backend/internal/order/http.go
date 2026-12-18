@@ -3,10 +3,12 @@ package order
 import (
  "context"
  "database/sql"
+ "encoding/hex"
  "encoding/json"
  "errors"
  "io"
  "net/http"
+ "strconv"
  "strings"
 )
 
@@ -28,46 +30,73 @@ type createOrderRequest struct {
  ChainID int64 `json:"chain_id"`
 }
 
+type orderListItem struct {
+ ID string `json:"id"`
+ SellerID string `json:"seller_id"`
+ ChainID int64 `json:"chain_id"`
+ TokenAddress string `json:"token_address"`
+ Amount string `json:"amount"`
+ State string `json:"state"`
+ CreatedAt string `json:"created_at"`
+}
+
+func authenticatedBuyer(r *http.Request) (string, bool) {
+ buyerID, ok := r.Context().Value(buyerContextKey{}).(string)
+ return buyerID, ok && uuidPattern.MatchString(buyerID)
+}
+
 func (h HTTPHandler) Create(w http.ResponseWriter, r *http.Request) {
  if r.Method != http.MethodPost {
   w.Header().Set("Allow", http.MethodPost)
   http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
   return
  }
- buyerID, ok := r.Context().Value(buyerContextKey{}).(string)
- if !ok || !uuidPattern.MatchString(buyerID) {
-  http.Error(w, "unauthorized", http.StatusUnauthorized)
-  return
- }
- if h.DB == nil {
-  http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-  return
- }
+ buyerID, ok := authenticatedBuyer(r)
+ if !ok { http.Error(w, "unauthorized", http.StatusUnauthorized); return }
+ if h.DB == nil { http.Error(w, "service unavailable", http.StatusServiceUnavailable); return }
  r.Body = http.MaxBytesReader(w, r.Body, 16*1024)
  defer r.Body.Close()
  dec := json.NewDecoder(r.Body)
  dec.DisallowUnknownFields()
  var req createOrderRequest
- if err := dec.Decode(&req); err != nil {
-  http.Error(w, "invalid request", http.StatusBadRequest)
-  return
- }
+ if err := dec.Decode(&req); err != nil { http.Error(w, "invalid request", http.StatusBadRequest); return }
  var extra any
- if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-  http.Error(w, "invalid request", http.StatusBadRequest)
-  return
- }
- if strings.HasPrefix(req.TokenAddress, "0x") {
-  req.TokenAddress = req.TokenAddress[2:]
- }
- err := Create(r.Context(), h.DB, buyerID, CreateInput{
-  ID: req.ID, SellerID: req.SellerID, TokenHex: req.TokenAddress, Amount: req.Amount, ChainID: req.ChainID,
- })
- if err != nil {
-  http.Error(w, "invalid order", http.StatusBadRequest)
-  return
- }
+ if err := dec.Decode(&extra); !errors.Is(err, io.EOF) { http.Error(w, "invalid request", http.StatusBadRequest); return }
+ if strings.HasPrefix(req.TokenAddress, "0x") { req.TokenAddress = req.TokenAddress[2:] }
+ err := Create(r.Context(), h.DB, buyerID, CreateInput{ID:req.ID,SellerID:req.SellerID,TokenHex:req.TokenAddress,Amount:req.Amount,ChainID:req.ChainID})
+ if err != nil { http.Error(w, "invalid order", http.StatusBadRequest); return }
  w.Header().Set("Content-Type", "application/json")
  w.WriteHeader(http.StatusCreated)
  _, _ = io.WriteString(w, `{"status":"created"}`)
+}
+
+// List returns only the authenticated buyer's orders. Pagination is bounded
+// to avoid unbounded database reads and response sizes.
+func (h HTTPHandler) List(w http.ResponseWriter, r *http.Request) {
+ if r.Method != http.MethodGet { w.Header().Set("Allow", http.MethodGet); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+ buyerID, ok := authenticatedBuyer(r)
+ if !ok { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+ if h.DB == nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+ limit:=50
+ if raw:=r.URL.Query().Get("limit"); raw!="" {
+  n,err:=strconv.Atoi(raw); if err!=nil || n<1 || n>100 { http.Error(w,"invalid limit",http.StatusBadRequest); return }; limit=n
+ }
+ offset:=0
+ if raw:=r.URL.Query().Get("offset"); raw!="" {
+  n,err:=strconv.Atoi(raw); if err!=nil || n<0 || n>100000 { http.Error(w,"invalid offset",http.StatusBadRequest); return }; offset=n
+ }
+ rows,err:=h.DB.QueryContext(r.Context(),`SELECT id::text,seller_id::text,chain_id,encode(token_address,'hex'),amount::text,state,created_at::text FROM orders WHERE buyer_id=$1 ORDER BY created_at DESC,id DESC LIMIT $2 OFFSET $3`,buyerID,limit,offset)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ defer rows.Close()
+ items:=make([]orderListItem,0)
+ for rows.Next() {
+  var item orderListItem
+  if err:=rows.Scan(&item.ID,&item.SellerID,&item.ChainID,&item.TokenAddress,&item.Amount,&item.State,&item.CreatedAt); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+  item.TokenAddress="0x"+strings.ToLower(item.TokenAddress)
+  if _,err:=hex.DecodeString(strings.TrimPrefix(item.TokenAddress,"0x")); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+  items=append(items,item)
+ }
+ if err:=rows.Err(); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ w.Header().Set("Content-Type","application/json")
+ _=json.NewEncoder(w).Encode(items)
 }
