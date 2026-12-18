@@ -245,7 +245,7 @@ func (h HTTPHandler) OpenDispute(w http.ResponseWriter, r *http.Request) {
  if errors.Is(err,sql.ErrNoRows) { http.NotFound(w,r); return }; if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
  if state!="funded" && state!="delivered" { http.Error(w,"order cannot be disputed",http.StatusConflict); return }
  _,err=tx.ExecContext(r.Context(),`INSERT INTO order_disputes(id,order_id,opened_by,reason,evidence_refs) VALUES($1,$2,$3,$4,$5::jsonb)`,disputeID,id,actorID,req.Reason,string(evidenceJSON))
- if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ if err!=nil { if isUniqueViolation(err) { http.Error(w,"active dispute already exists",http.StatusConflict); return }; http.Error(w,"database error",http.StatusInternalServerError); return }
  result,err:=tx.ExecContext(r.Context(),`UPDATE orders SET state='disputed',version=version+1 WHERE id=$1 AND state=$2`,id,state)
  if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }; changed,err:=result.RowsAffected(); if err!=nil || changed!=1 { http.Error(w,"order state conflict",http.StatusConflict); return }
  _,err=tx.ExecContext(r.Context(),`INSERT INTO order_audit(order_id,actor_id,action,old_state,new_state) VALUES($1,$2,'dispute_opened',$3,'disputed')`,id,actorID,state)
@@ -295,4 +295,11 @@ func (h HTTPHandler) ListDisputes(w http.ResponseWriter, r *http.Request) {
  if err:=rows.Err(); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
  w.Header().Set("Content-Type","application/json")
  _=json.NewEncoder(w).Encode(items)
+}
+
+// isUniqueViolation recognizes PostgreSQL unique_violation without binding the package to a driver.
+func isUniqueViolation(err error) bool {
+ type sqlStateError interface { SQLState() string }
+ var stateErr sqlStateError
+ return errors.As(err,&stateErr) && stateErr.SQLState()=="23505"
 }
