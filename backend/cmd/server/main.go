@@ -14,6 +14,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pengx3776-hub/SHH/backend/internal/migrations"
 	appserver "github.com/pengx3776-hub/SHH/backend/internal/server"
+	"github.com/pengx3776-hub/SHH/backend/internal/marketplace"
 )
 
 func main() {
@@ -37,6 +38,10 @@ func main() {
 	}
 	if err := (migrations.Runner{DB: db}).Apply(startupCtx); err != nil {
 		log.Fatalf("apply database migrations: %v", err)
+	}
+
+	if err := marketplace.InitMerchantReviewModule(startupCtx, db); err != nil {
+		log.Fatalf("initialize merchant review: %v", err)
 	}
 
 	srv := &http.Server{
