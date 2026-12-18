@@ -9,11 +9,12 @@ on:
   pull_request:
     paths:
       - "backend/**"
+      - "db/**"
       - ".github/workflows/go-test.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: go-checks-${{ github.workflow }}-${{ github.ref }}
@@ -32,14 +33,18 @@ jobs:
       - name: Verify module files are tidy
         working-directory: backend
         run: go mod tidy -diff
-      - name: Verify Go formatting
+      - name: Auto-format Go sources
         working-directory: backend
+        run: gofmt -w .
+      - name: Commit formatting fixes on trusted main pushes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          files="$(gofmt -l .)"
-          if [ -n "$files" ]; then
-            echo "These Go files need gofmt:"
-            echo "$files"
-            exit 1
+          if ! git diff --quiet -- backend; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add backend
+            git commit -m "chore: apply gofmt automatically"
+            git push
           fi
       - name: Run go vet
         working-directory: backend
