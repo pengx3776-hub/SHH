@@ -8,7 +8,7 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 )
 
-func TestMerchantAdminRoutesRequireBearerSession(t *testing.T) {
+func TestMerchantProtectedRoutesRequireBearerSession(t *testing.T) {
 	db, mock, err := sqlmock.New()
 	if err != nil {
 		t.Fatal(err)
@@ -17,6 +17,11 @@ func TestMerchantAdminRoutesRequireBearerSession(t *testing.T) {
 	mux := http.NewServeMux()
 	RegisterRoutes(mux, db)
 	for _, tc := range []struct{ method, path string }{
+		{http.MethodPost, "/api/merchant/apply"},
+		{http.MethodGet, "/api/merchant/me"},
+		{http.MethodPost, "/api/merchant/products"},
+		{http.MethodPut, "/api/merchant/products/example"},
+		{http.MethodPatch, "/api/merchant/products/example/status"},
 		{http.MethodGet, "/api/admin/merchants/pending"},
 		{http.MethodPost, "/api/admin/merchants/00000000-0000-0000-0000-000000000001/review"},
 		{http.MethodGet, "/api/admin/merchants/00000000-0000-0000-0000-000000000001/history"},
