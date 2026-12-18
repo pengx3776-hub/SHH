@@ -16,3 +16,18 @@
 .profile-panel>div:nth-child(2){min-width:0}
 .profile-panel>div:nth-child(2) p{overflow-wrap:anywhere}
 @media(max-width:700px){.header-tools .wallet-connect{padding:8px 10px;font-size:10px}.profile-panel{align-items:flex-start;flex-wrap:wrap}.profile-panel button{margin-left:0}}
+
+.mobile-quick-escrow{display:none}
+.mobile-bottom-nav{display:none}
+@media(max-width:700px){
+.mobile-quick-escrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 76px;padding:16px;border:1px solid #284b83;border-radius:14px;background:radial-gradient(circle at 85% 50%,#1d4caa,#111f42 65%)}
+.mobile-quick-escrow small{font-size:8px;letter-spacing:.16em;color:#6ad8ff}
+.mobile-quick-escrow h2{font-size:17px;margin:6px 0}
+.mobile-quick-escrow p{font-size:10px;color:#b1c6e3;margin:0 0 12px}
+.mobile-quick-escrow .primary-button{padding:10px 13px;font-size:10px}
+.mobile-quick-shield{width:64px;height:72px;flex:none;display:grid;place-items:center;clip-path:polygon(50% 0,94% 19%,88% 70%,50% 100%,12% 70%,6% 19%);background:linear-gradient(145deg,#8ff5ff,#0876ff 50%,#1933aa);font-size:34px;font-weight:900}
+.mobile-bottom-nav{display:flex;position:fixed;z-index:15;bottom:0;left:0;right:0;justify-content:space-around;padding:8px 4px max(8px,env(safe-area-inset-bottom));background:#071322f5;border-top:1px solid #243d5b;backdrop-filter:blur(14px)}
+.mobile-bottom-nav button{display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;color:#8ea5c3;font-size:20px;min-width:48px}
+.mobile-bottom-nav button span{font-size:9px}
+.mobile-bottom-nav button.active,.mobile-bottom-nav button:hover{color:#2cc9ff}
+}
