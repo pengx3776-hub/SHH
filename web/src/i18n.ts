@@ -26,7 +26,7 @@ export function setLocale(locale: Locale): void {
   currentLocale = locale;
   localStorage.setItem(STORAGE_KEY, locale);
   document.documentElement.lang = locale;
-  document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.dir = 'ltr';
   listeners.forEach((listener) => listener());
 }
 export function subscribeLocale(listener: () => void): () => void {
