@@ -1,0 +1,28 @@
+name: Internationalization checks
+
+on:
+  push:
+    paths:
+      - "web/locales/**"
+      - "scripts/check-locales.cjs"
+      - ".github/workflows/i18n.yml"
+  pull_request:
+    paths:
+      - "web/locales/**"
+      - "scripts/check-locales.cjs"
+      - ".github/workflows/i18n.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  locale-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate translation keys and placeholders
+        run: node scripts/check-locales.cjs
