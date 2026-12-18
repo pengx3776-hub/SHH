@@ -50,3 +50,8 @@
 .market-tabs button.active{color:#56d5ff;border-color:#278ac4;background:#12365a}
 #market-search{min-width:min(280px,100%);padding:11px 13px;border-radius:9px;border:1px solid #2c486a;background:#0b192b;color:#e8f3ff;outline:none}
 #market-search:focus{border-color:#37bff3;box-shadow:0 0 0 3px #22a9ec22}
+
+.merchant-application{margin:16px 0 42px}
+.merchant-application .form-grid select{background:#0b192b;border:1px solid #314965;border-radius:8px;padding:12px;color:#edf4ff}
+.merchant-application input:focus,.merchant-application textarea:focus,.merchant-application select:focus{outline:2px solid #278ac4;outline-offset:1px}
+@media(max-width:700px){.merchant-application{padding:14px}.merchant-application .primary-button{width:100%}}
