@@ -25,6 +25,7 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB) {
 		})
 		return auth.SessionMiddleware{DB: db, Next: bridge}
 	}
+	mux.Handle("POST /api/products/{id}/orders", protect(http.HandlerFunc(h.CreateFromProduct)))
 	mux.Handle("POST /api/orders", protect(http.HandlerFunc(h.Create)))
 	mux.Handle("GET /api/orders", protect(http.HandlerFunc(h.List)))
 	mux.Handle("GET /api/seller/orders", protect(http.HandlerFunc(h.ListSeller)))
