@@ -176,6 +176,10 @@ func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid decision", 400)
 		return
 	}
+	if req.Decision == "reject" && req.Note == "" {
+		http.Error(w, "rejection reason required", 400)
+		return
+	}
 	if len([]rune(req.Note)) > 1000 {
 		http.Error(w, "review note too long", 400)
 		return
@@ -200,8 +204,12 @@ func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "application review unavailable", 500)
 		return
 	}
-	n, _ := result.RowsAffected()
-	if n == 0 {
+	n, err := result.RowsAffected()
+	if err != nil {
+		http.Error(w, "application review unavailable", 500)
+		return
+	}
+	if n != 1 {
 		http.Error(w, "application not found or not pending", 404)
 		return
 	}
