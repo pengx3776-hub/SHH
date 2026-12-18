@@ -4,6 +4,7 @@ import (
  "context"
  "crypto/sha256"
  "database/sql"
+ "errors"
  "net/http"
  "strings"
  "time"
@@ -25,7 +26,7 @@ func (m SessionMiddleware) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  now:=time.Now().UTC(); if m.Now!=nil { now=m.Now().UTC() }
  var identity SessionIdentity
  err:=m.DB.QueryRowContext(r.Context(),`SELECT wallet_address,chain_id FROM wallet_sessions WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>$2`,digest[:],now).Scan(&identity.Address,&identity.ChainID)
- if err==sql.ErrNoRows { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+ if errors.Is(err,sql.ErrNoRows) { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
  if err!=nil { http.Error(w,"authentication unavailable",http.StatusServiceUnavailable); return }
  m.Next.ServeHTTP(w,r.WithContext(context.WithValue(r.Context(),sessionContextKey{},identity)))
 }
