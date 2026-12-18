@@ -176,19 +176,35 @@ func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 		status = "rejected"
 	}
 	tx, err := h.DB.BeginTx(r.Context(), nil)
-	if err != nil { http.Error(w, "application review unavailable", 500); return }
+	if err != nil {
+		http.Error(w, "application review unavailable", 500)
+		return
+	}
 	defer tx.Rollback()
 	var authorized bool
 	if err = tx.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM account_roles WHERE account_id=$1::uuid AND role IN ('platform_admin','merchant_reviewer'))`, identity.AccountID).Scan(&authorized); err != nil || !authorized {
-		http.Error(w, "reviewer not authorized", 403); return
+		http.Error(w, "reviewer not authorized", 403)
+		return
 	}
 	result, err := tx.ExecContext(r.Context(), `UPDATE merchant_profiles SET status=$3,review_note=NULLIF($4,''),reviewed_by=$2::uuid,reviewed_at=now(),updated_at=now() WHERE account_id=$1::uuid AND status='pending'`, id, identity.AccountID, status, req.Note)
-	if err != nil { http.Error(w, "application review unavailable", 500); return }
+	if err != nil {
+		http.Error(w, "application review unavailable", 500)
+		return
+	}
 	n, _ := result.RowsAffected()
-	if n == 0 { http.Error(w, "application not found or not pending", 404); return }
+	if n == 0 {
+		http.Error(w, "application not found or not pending", 404)
+		return
+	}
 	_, err = tx.ExecContext(r.Context(), `INSERT INTO merchant_review_events(merchant_account_id,reviewer_account_id,previous_status,decision,note) VALUES($1::uuid,$2::uuid,'pending',$3,NULLIF($4,''))`, id, identity.AccountID, status, req.Note)
-	if err != nil { http.Error(w, "review audit unavailable", 500); return }
-	if err = tx.Commit(); err != nil { http.Error(w, "application review unavailable", 500); return }
+	if err != nil {
+		http.Error(w, "review audit unavailable", 500)
+		return
+	}
+	if err = tx.Commit(); err != nil {
+		http.Error(w, "application review unavailable", 500)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": status})
 }
