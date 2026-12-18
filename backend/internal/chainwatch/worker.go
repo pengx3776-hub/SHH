@@ -32,6 +32,9 @@ func ScanOnce(ctx context.Context, db *sql.DB, rpc RPCClient, cfg ScanConfig, st
 	}
 	events := make([]PaymentLog, 0, len(batch.Logs))
 	for _, log := range batch.Logs {
+		if err := rpc.VerifyCanonicalLog(ctx, log); err != nil {
+			return false, err
+		}
 		event, err := decode(ctx, log, cfg)
 		if err != nil {
 			return false, err
