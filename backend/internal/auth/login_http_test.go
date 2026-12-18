@@ -80,3 +80,11 @@ var errTestSignature = signatureError("invalid signature")
 type signatureError string
 
 func (e signatureError) Error() string { return string(e) }
+
+func TestLoginHandlerSetsNoStoreHeadersOnFailure(t *testing.T) {
+	h := LoginHandler{}
+	req := httptest.NewRequest(http.MethodPost, "/auth/login", strings.NewReader(`{}`))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assertAuthNoStoreHeaders(t, rec)
+}
