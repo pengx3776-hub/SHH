@@ -4,6 +4,7 @@ import (
  "context"
  "database/sql"
  "errors"
+ "strings"
  "time"
 )
 
@@ -17,14 +18,17 @@ func (s PostgresChallengeStore) Save(c Challenge) error {
  return err
 }
 
-// Consume uses DELETE ... RETURNING so concurrent login attempts cannot both
-// consume the same nonce. The database operation is the single-use boundary.
-func (s PostgresChallengeStore) Consume(nonce string, now time.Time) (Challenge,error) {
+// Consume uses one conditional DELETE. A mismatched request cannot consume
+// another valid login challenge, and concurrent requests cannot both succeed.
+func (s PostgresChallengeStore) Consume(nonce, domain, uri, address string, chainID int64, now time.Time) (Challenge,error) {
  if s.DB == nil { return Challenge{},errors.New("challenge database unavailable") }
  var c Challenge
  err:=s.DB.QueryRowContext(context.Background(),
-  `DELETE FROM auth_challenges WHERE nonce=$1 AND expires_at>$2 RETURNING domain,uri,address,chain_id,nonce,issued_at,expires_at`,
-  nonce,now.UTC()).Scan(&c.Domain,&c.URI,&c.Address,&c.ChainID,&c.Nonce,&c.IssuedAt,&c.ExpiresAt)
+  `DELETE FROM auth_challenges
+   WHERE nonce=$1 AND domain=$2 AND uri=$3 AND lower(address)=lower($4)
+     AND chain_id=$5 AND issued_at<=$6 AND expires_at>$6
+   RETURNING domain,uri,address,chain_id,nonce,issued_at,expires_at`,
+  nonce,domain,uri,strings.ToLower(address),chainID,now.UTC()).Scan(&c.Domain,&c.URI,&c.Address,&c.ChainID,&c.Nonce,&c.IssuedAt,&c.ExpiresAt)
  if err != nil { return Challenge{},err }
  return c,nil
 }
