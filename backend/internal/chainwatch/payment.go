@@ -29,18 +29,28 @@ func RecordFinalizedPayment(ctx context.Context, db *sql.DB, event PaymentLog, r
     tx, err := db.BeginTx(ctx,nil)
     if err != nil { return fmt.Errorf("begin payment ingest: %w",err) }
     defer tx.Rollback()
+    if err := recordFinalizedPaymentTx(ctx, tx, event, requiredConfirmations); err != nil { return err }
+    if err := tx.Commit(); err != nil { return fmt.Errorf("commit payment ingest: %w",err) }
+    return nil
+}
+
+// recordFinalizedPaymentTx leaves commit and rollback to the caller.
+func recordFinalizedPaymentTx(ctx context.Context, tx *sql.Tx, event PaymentLog, requiredConfirmations uint64) error {
+    if event.ChainID <= 0 || len(event.TxHash)!=32 || len(event.BlockHash)!=32 || event.BlockNumber<0 || len(event.TokenAddress)!=20 || event.LogIndex<0 || event.OrderID=="" || event.Amount=="" { return errors.New("invalid payment log") }
+    if requiredConfirmations == 0 || event.Confirmations < requiredConfirmations { return errors.New("payment log is not finalized") }
     var state string
     var chainID int64
     var token []byte
     var amount string
-    err=tx.QueryRowContext(ctx, `SELECT state,chain_id,token_address,amount::text FROM orders WHERE id=$1::uuid FOR UPDATE`,event.OrderID).Scan(&state,&chainID,&token,&amount)
+    err:=tx.QueryRowContext(ctx, `SELECT state,chain_id,token_address,amount::text FROM orders WHERE id=$1::uuid FOR UPDATE`,event.OrderID).Scan(&state,&chainID,&token,&amount)
     if errors.Is(err,sql.ErrNoRows) { return errors.New("payment references unknown order") }
     if err!=nil { return fmt.Errorf("load order: %w",err) }
     if chainID!=event.ChainID || string(token)!=string(event.TokenAddress) || amount!=event.Amount { return errors.New("payment does not match order terms") }
     if state!="created" && state!="payment_authorized" {
         var exists bool
         err=tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM chain_events WHERE chain_id=$1 AND tx_hash=$2 AND log_index=$3 AND order_id=$4::uuid AND finalized=true)`,event.ChainID,event.TxHash,event.LogIndex,event.OrderID).Scan(&exists)
-        if err==nil && exists { return tx.Commit() }
+        if err!=nil { return fmt.Errorf("check indexed payment: %w",err) }
+        if exists { return nil }
         return errors.New("order is not awaiting payment")
     }
     inserted,err:=tx.ExecContext(ctx, `INSERT INTO chain_events(chain_id,tx_hash,log_index,block_hash,block_number,order_id,finalized,finalized_at,canonical) VALUES($1,$2,$3,$4,$5,$6::uuid,true,now(),true) ON CONFLICT(chain_id,tx_hash,log_index) DO NOTHING`,event.ChainID,event.TxHash,event.LogIndex,event.BlockHash,event.BlockNumber,event.OrderID)
@@ -53,6 +63,5 @@ func RecordFinalizedPayment(ctx context.Context, db *sql.DB, event PaymentLog, r
     n,err:=result.RowsAffected()
     if err!=nil || n!=1 { return errors.New("order funding state conflict") }
     if _,err=tx.ExecContext(ctx, `INSERT INTO order_audit(order_id,actor_id,action,old_state,new_state) VALUES($1::uuid,NULL,'chain_payment_finalized', $2,'funded')`,event.OrderID,state); err!=nil { return fmt.Errorf("audit payment: %w",err) }
-    if err=tx.Commit(); err!=nil { return fmt.Errorf("commit payment ingest: %w",err) }
     return nil
 }
