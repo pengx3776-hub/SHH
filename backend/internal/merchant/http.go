@@ -68,9 +68,18 @@ func (h Handler) Apply(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid category", http.StatusBadRequest)
 		return
 	}
-	_, err := h.DB.ExecContext(r.Context(), `INSERT INTO merchant_profiles(account_id,store_name,slug,category,description,public_contact,status) VALUES($1,$2,$3,$4,$5,$6,'pending') ON CONFLICT(account_id) DO UPDATE SET store_name=EXCLUDED.store_name,slug=EXCLUDED.slug,category=EXCLUDED.category,description=EXCLUDED.description,public_contact=EXCLUDED.public_contact,status='pending',review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now() WHERE merchant_profiles.status IN ('rejected','pending')`, identity.AccountID, req.StoreName, req.Slug, req.Category, req.Description, req.PublicContact)
+	result, err := h.DB.ExecContext(r.Context(), `INSERT INTO merchant_profiles(account_id,store_name,slug,category,description,public_contact,status) VALUES($1,$2,$3,$4,$5,$6,'pending') ON CONFLICT(account_id) DO UPDATE SET store_name=EXCLUDED.store_name,slug=EXCLUDED.slug,category=EXCLUDED.category,description=EXCLUDED.description,public_contact=EXCLUDED.public_contact,status='pending',review_note=NULL,reviewed_by=NULL,reviewed_at=NULL,updated_at=now() WHERE merchant_profiles.status IN ('rejected','pending')`, identity.AccountID, req.StoreName, req.Slug, req.Category, req.Description, req.PublicContact)
 	if err != nil {
 		http.Error(w, "application could not be saved", http.StatusConflict)
+		return
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	if n != 1 {
+		http.Error(w, "application status does not permit resubmission", 409)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
