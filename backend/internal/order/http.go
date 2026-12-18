@@ -348,6 +348,12 @@ func (h HTTPHandler) Cancel(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "database error", http.StatusInternalServerError)
 		return
 	}
+	if state == "cancelled" {
+		if err := tx.Commit(); err != nil { http.Error(w, "database error", 500); return }
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]string{"status": "cancelled"})
+		return
+	}
 	if state != "created" {
 		http.Error(w, "order cannot be cancelled", http.StatusConflict)
 		return
