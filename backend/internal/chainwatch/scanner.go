@@ -26,8 +26,9 @@ func (c RPCClient) ScanSafeLogs(ctx context.Context, cfg ScanConfig, from uint64
     safeHead:=headNum-cfg.Confirmations
     if from>safeHead { return ScanBatch{SafeHead:safeHead},nil }
     to:=safeHead
-    maxTo:=from+cfg.MaxBlockRange-1
-    if maxTo<from || maxTo<to { to=maxTo }
+    if safeHead-from >= cfg.MaxBlockRange {
+        to = from + cfg.MaxBlockRange - 1
+    }
     filter:=LogFilter{FromBlock:fmt.Sprintf("0x%x",from),ToBlock:fmt.Sprintf("0x%x",to),Address:cfg.ContractAddress,Topics:[]string{cfg.EventTopic}}
     logs,err:=c.GetLogs(ctx,filter); if err!=nil { return ScanBatch{},err }
     for _,log:=range logs {
