@@ -40,7 +40,7 @@ func (h HTTPHandler) CreateFromProduct(w http.ResponseWriter, r *http.Request) {
     var chainID int64
     var token []byte
     var amount string
-    err = tx.QueryRowContext(r.Context(), `SELECT merchant_account_id::text,chain_id,token_address,price_base_units::text FROM products WHERE id=$1::uuid AND status='active' FOR UPDATE`, productID).Scan(&sellerID,&chainID,&token,&amount)
+    err = tx.QueryRowContext(r.Context(), `SELECT p.merchant_account_id::text,p.chain_id,p.token_address,p.price_base_units::text FROM products p JOIN merchant_profiles m ON m.account_id=p.merchant_account_id WHERE p.id=$1::uuid AND p.status='active' AND m.status='approved' FOR UPDATE OF p,m`, productID).Scan(&sellerID,&chainID,&token,&amount)
     if errors.Is(err, sql.ErrNoRows) { http.NotFound(w,r); return }
     if err != nil { http.Error(w, "database error", 500); return }
     if sellerID == buyerID { http.Error(w, "cannot buy own product", 409); return }
