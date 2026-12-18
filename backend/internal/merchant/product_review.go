@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/pengx3776-hub/SHH/backend/internal/auth"
 )
@@ -28,6 +29,7 @@ func (h Handler) ReviewProduct(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	var req struct {
 		Decision string `json:"decision"`
+		Note string `json:"note"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -40,6 +42,11 @@ func (h Handler) ReviewProduct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid request", 400)
 		return
 	}
+	req.Note = strings.TrimSpace(req.Note)
+	if len([]rune(req.Note)) > 1000 || (req.Decision == "reject" && req.Note == "") {
+		http.Error(w, "invalid review note", 400)
+		return
+	}
 	var status string
 	switch req.Decision {
 	case "approve":
@@ -50,7 +57,13 @@ func (h Handler) ReviewProduct(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid decision", 400)
 		return
 	}
-	result, err := h.DB.ExecContext(r.Context(), `UPDATE products SET status=$2,updated_at=now() WHERE id=$1::uuid AND status='pending_review' AND EXISTS (SELECT 1 FROM account_roles WHERE account_id=$3::uuid AND role='platform_admin') AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=products.merchant_account_id AND status='approved')`, id, status, identity.AccountID)
+	tx, err := h.DB.BeginTx(r.Context(), nil)
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	defer tx.Rollback()
+	result, err := tx.ExecContext(r.Context(), `UPDATE products SET status=$2,updated_at=now() WHERE id=$1::uuid AND status='pending_review' AND EXISTS (SELECT 1 FROM account_roles WHERE account_id=$3::uuid AND role='platform_admin') AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=products.merchant_account_id AND status='approved')`, id, status, identity.AccountID)
 	if err != nil {
 		http.Error(w, "database error", 500)
 		return
@@ -62,6 +75,14 @@ func (h Handler) ReviewProduct(w http.ResponseWriter, r *http.Request) {
 	}
 	if n != 1 {
 		http.Error(w, "review not permitted or listing unavailable", 403)
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `INSERT INTO product_review_events(product_id,reviewer_id,decision,note) VALUES($1::uuid,$2::uuid,$3,$4)`, id, identity.AccountID, req.Decision, req.Note); err != nil {
+		http.Error(w, "review audit unavailable", 500)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		http.Error(w, "database error", 500)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
