@@ -35,7 +35,13 @@ func (r Runner) Apply(ctx context.Context) error {
 		if err == nil { if recorded != checksum { return fmt.Errorf("migration %s checksum changed", name) }; continue }
 		if err != sql.ErrNoRows { return fmt.Errorf("check migration %s: %w", name, err) }
 		tx, err := r.DB.BeginTx(ctx, nil); if err != nil { return fmt.Errorf("begin %s: %w", name, err) }
-		if _, err = tx.ExecContext(ctx, string(src)); err != nil { _ = tx.Rollback(); return fmt.Errorf("execute %s: %w", name, err) }
+		migrationSQL := strings.TrimSpace(string(src))
+		if strings.HasPrefix(strings.ToUpper(migrationSQL), "BEGIN;") {
+			migrationSQL = strings.TrimSpace(migrationSQL[len("BEGIN;"):])
+			upper := strings.ToUpper(migrationSQL)
+			if idx := strings.LastIndex(upper, "COMMIT;"); idx >= 0 { migrationSQL = strings.TrimSpace(migrationSQL[:idx]) }
+		}
+		if _, err = tx.ExecContext(ctx, migrationSQL); err != nil { _ = tx.Rollback(); return fmt.Errorf("execute %s: %w", name, err) }
 		if _, err = tx.ExecContext(ctx, `INSERT INTO schema_migrations(name,checksum) VALUES($1,$2)`, name, checksum); err != nil { _ = tx.Rollback(); return fmt.Errorf("record %s: %w", name, err) }
 		if err = tx.Commit(); err != nil { return fmt.Errorf("commit %s: %w", name, err) }
 	}
