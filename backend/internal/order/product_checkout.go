@@ -45,14 +45,16 @@ func (h HTTPHandler) CreateFromProduct(w http.ResponseWriter, r *http.Request) {
     if errors.Is(err, sql.ErrNoRows) { http.NotFound(w,r); return }
     if err != nil { http.Error(w, "database error", 500); return }
     if sellerID == buyerID { http.Error(w, "cannot buy own product", 409); return }
+    var reserved int64
     if stock.Valid {
         if stock.Int64 <= 0 { http.Error(w, "out of stock", 409); return }
         result, err := tx.ExecContext(r.Context(), `UPDATE products SET stock_available=stock_available-1 WHERE id=$1::uuid AND stock_available>0`, productID)
         if err != nil { http.Error(w, "inventory unavailable", 500); return }
+        reserved = 1
         n, err := result.RowsAffected()
         if err != nil || n != 1 { http.Error(w, "inventory unavailable", 409); return }
     }
-    _, err = tx.ExecContext(r.Context(), `INSERT INTO orders(id,buyer_id,seller_id,chain_id,token_address,amount,state,compliance_hold,product_id) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,'created',true,$7::uuid)`, req.ID,buyerID,sellerID,chainID,token,amount,productID)
+    _, err = tx.ExecContext(r.Context(), `INSERT INTO orders(id,buyer_id,seller_id,chain_id,token_address,amount,state,compliance_hold,product_id,stock_reserved) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,'created',true,$7::uuid,$8)`, req.ID,buyerID,sellerID,chainID,token,amount,productID,reserved)
     if err != nil { http.Error(w, "order could not be created", 409); return }
     _, err = tx.ExecContext(r.Context(), `INSERT INTO order_audit(order_id,actor_id,action,new_state) VALUES($1::uuid,$2::uuid,'create_from_product','created')`, req.ID,buyerID)
     if err != nil { http.Error(w, "order audit unavailable", 500); return }
