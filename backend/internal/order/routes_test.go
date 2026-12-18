@@ -11,6 +11,7 @@ func TestRegisterRoutesMountsOrderEndpoints(t *testing.T) {
 	RegisterRoutes(mux, nil)
 	cases := []struct { method, path string }{
 		{http.MethodPost, "/api/orders"},
+		{http.MethodPost, "/api/products/00000000-0000-4000-8000-000000000001/orders"},
 		{http.MethodGet, "/api/orders"},
 		{http.MethodGet, "/api/seller/orders"},
 		{http.MethodGet, "/api/orders/00000000-0000-4000-8000-000000000001"},
