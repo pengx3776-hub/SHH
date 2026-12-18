@@ -88,3 +88,56 @@ func (h Handler) ReviewProduct(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": status})
 }
+
+func (h Handler) ProductReviewHistory(w http.ResponseWriter, r *http.Request) {
+	identity, ok := auth.SessionFromContext(r.Context())
+	if !ok || identity.AccountID == "" {
+		http.Error(w, "unauthorized", 401)
+		return
+	}
+	if h.DB == nil {
+		http.Error(w, "service unavailable", 503)
+		return
+	}
+	id := r.PathValue("id")
+	if !uuidRE.MatchString(id) {
+		http.Error(w, "invalid product id", 400)
+		return
+	}
+	var allowed bool
+	err := h.DB.QueryRowContext(r.Context(), `SELECT EXISTS (SELECT 1 FROM products WHERE id=$1::uuid AND (merchant_account_id=$2::uuid OR EXISTS (SELECT 1 FROM account_roles WHERE account_id=$2::uuid AND role='platform_admin')))`, id, identity.AccountID).Scan(&allowed)
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	if !allowed {
+		http.NotFound(w, r)
+		return
+	}
+	rows, err := h.DB.QueryContext(r.Context(), `SELECT decision,note,created_at::text FROM product_review_events WHERE product_id=$1::uuid ORDER BY id DESC LIMIT 100`, id)
+	if err != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	defer rows.Close()
+	type event struct {
+		Decision string `json:"decision"`
+		Note string `json:"note"`
+		CreatedAt string `json:"created_at"`
+	}
+	out := make([]event, 0)
+	for rows.Next() {
+		var e event
+		if err := rows.Scan(&e.Decision, &e.Note, &e.CreatedAt); err != nil {
+			http.Error(w, "database error", 500)
+			return
+		}
+		out = append(out, e)
+	}
+	if rows.Err() != nil {
+		http.Error(w, "database error", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(out)
+}
