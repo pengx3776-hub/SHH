@@ -103,10 +103,7 @@ func ScanOnce(ctx context.Context, db *sql.DB, rpc RPCClient, cfg ScanConfig, in
 	if err != nil {
 		return cursor, ScanBatch{}, err
 	}
-	if batch.FromBlock == 0 && batch.ToBlock == 0 && batch.SafeHead == 0 && cursor.NextBlock > 0 {
-		return cursor, batch, nil
-	}
-	if batch.FromBlock > batch.ToBlock {
+	if !batch.HasRange {
 		return cursor, batch, nil
 	}
 	if err := process(ctx, batch.Logs); err != nil {
