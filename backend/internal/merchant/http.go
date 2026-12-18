@@ -172,21 +172,26 @@ func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Note = strings.TrimSpace(req.Note)
-	if req.Decision != "approve" && req.Decision != "reject" {
+	if req.Decision != "approve" && req.Decision != "reject" && req.Decision != "suspend" && req.Decision != "reinstate" {
 		http.Error(w, "invalid decision", 400)
 		return
 	}
-	if req.Decision == "reject" && req.Note == "" {
-		http.Error(w, "rejection reason required", 400)
+	if req.Decision != "approve" && req.Note == "" {
+		http.Error(w, "review reason required", 400)
 		return
 	}
 	if len([]rune(req.Note)) > 1000 {
 		http.Error(w, "review note too long", 400)
 		return
 	}
-	status := "approved"
-	if req.Decision == "reject" {
+	status, previous := "approved", "pending"
+	switch req.Decision {
+	case "reject":
 		status = "rejected"
+	case "suspend":
+		status, previous = "suspended", "approved"
+	case "reinstate":
+		previous = "suspended"
 	}
 	tx, err := h.DB.BeginTx(r.Context(), nil)
 	if err != nil {
@@ -199,7 +204,7 @@ func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "reviewer not authorized", 403)
 		return
 	}
-	result, err := tx.ExecContext(r.Context(), `UPDATE merchant_profiles SET status=$3,review_note=NULLIF($4,''),reviewed_by=$2::uuid,reviewed_at=now(),updated_at=now() WHERE account_id=$1::uuid AND status='pending'`, id, identity.AccountID, status, req.Note)
+	result, err := tx.ExecContext(r.Context(), `UPDATE merchant_profiles SET status=$3,review_note=NULLIF($4,''),reviewed_by=$2::uuid,reviewed_at=now(),updated_at=now() WHERE account_id=$1::uuid AND status=$5`, id, identity.AccountID, status, req.Note, previous)
 	if err != nil {
 		http.Error(w, "application review unavailable", 500)
 		return
@@ -210,10 +215,10 @@ func (h Handler) ReviewApplication(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n != 1 {
-		http.Error(w, "application not found or not pending", 404)
+		http.Error(w, "merchant not found or invalid status transition", 404)
 		return
 	}
-	_, err = tx.ExecContext(r.Context(), `INSERT INTO merchant_review_events(merchant_account_id,reviewer_account_id,previous_status,decision,note) VALUES($1::uuid,$2::uuid,'pending',$3,NULLIF($4,''))`, id, identity.AccountID, status, req.Note)
+	_, err = tx.ExecContext(r.Context(), `INSERT INTO merchant_review_events(merchant_account_id,reviewer_account_id,previous_status,decision,note) VALUES($1::uuid,$2::uuid,$5,$3,NULLIF($4,''))`, id, identity.AccountID, status, req.Note, previous)
 	if err != nil {
 		http.Error(w, "review audit unavailable", 500)
 		return
