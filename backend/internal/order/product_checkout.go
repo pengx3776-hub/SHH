@@ -70,5 +70,5 @@ func (h HTTPHandler) CreateFromProduct(w http.ResponseWriter, r *http.Request) {
     if err = tx.Commit(); err != nil { http.Error(w, "database error", 500); return }
     w.Header().Set("Content-Type", "application/json")
     w.WriteHeader(http.StatusCreated)
-    _ = json.NewEncoder(w).Encode(map[string]string{"order_id":req.ID,"product_id":productID,"status":"created","amount_base_units":amount})
+    _ = json.NewEncoder(w).Encode(map[string]any{"order_id":req.ID,"product_id":productID,"status":"created","amount_base_units":amount,"quantity":quantity})
 }
