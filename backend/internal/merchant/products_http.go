@@ -161,44 +161,152 @@ func (h Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
-
 // UpdateProduct replaces editable listing fields for a product owned by the
 // authenticated, approved merchant. Product state is managed separately.
 func (h Handler) UpdateProduct(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut { w.Header().Set("Allow", http.MethodPut); http.Error(w, "method not allowed", 405); return }
-	identity, ok := auth.SessionFromContext(r.Context()); if !ok || identity.AccountID == "" { http.Error(w, "unauthorized", 401); return }
-	if h.DB == nil { http.Error(w, "service unavailable", 503); return }
-	id := r.PathValue("id"); if id == "" { parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/"); if len(parts)>0 { id=parts[len(parts)-1] } }
-	if !uuidRE.MatchString(id) { http.Error(w,"invalid product id",400); return }
-	r.Body=http.MaxBytesReader(w,r.Body,24*1024); defer r.Body.Close()
-	dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields(); var p productRequest
-	if err:=dec.Decode(&p); err!=nil { http.Error(w,"invalid request",400); return }
-	var extra any; if err:=dec.Decode(&extra); !errors.Is(err,io.EOF) { http.Error(w,"invalid request",400); return }
-	p.Name=strings.TrimSpace(p.Name); p.Slug=strings.ToLower(strings.TrimSpace(p.Slug)); p.Description=strings.TrimSpace(p.Description); p.DeliveryTerms=strings.TrimSpace(p.DeliveryTerms); p.TokenAddress=strings.TrimPrefix(strings.ToLower(strings.TrimSpace(p.TokenAddress)),"0x")
-	if len([]rune(p.Name))<2 || len([]rune(p.Name))>160 || !slugPattern.MatchString(p.Slug) || len(p.Slug)>160 || len([]rune(p.Description))<20 || len([]rune(p.Description))>10000 || len([]rune(p.DeliveryTerms))<10 || len([]rune(p.DeliveryTerms))>4000 || p.ChainID<=0 || len(p.TokenAddress)!=40 { http.Error(w,"invalid product fields",400); return }
-	for _,c:=range p.TokenAddress { if !strings.ContainsRune("0123456789abcdef",c) { http.Error(w,"invalid token address",400); return } }
-	if !regexp.MustCompile("^[1-9][0-9]{0,77}$").MatchString(p.PriceBaseUnits) { http.Error(w,"invalid price",400); return }
-	switch p.Category { case "electronics","virtual_goods","software","development_services","design_services","other": default: http.Error(w,"invalid category",400); return }
-	switch p.DeliveryType { case "digital","service","physical": default: http.Error(w,"invalid delivery type",400); return }
-	token,_:=hex.DecodeString(p.TokenAddress)
-	result,err:=h.DB.ExecContext(r.Context(),`UPDATE products SET name=$3,slug=$4,description=$5,category=$6,delivery_type=$7,delivery_terms=$8,chain_id=$9,token_address=$10,price_base_units=$11::numeric,updated_at=now() WHERE id=$1::uuid AND merchant_account_id=$2::uuid AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=$2::uuid AND status='approved') AND status IN ('draft','paused','rejected')`,id,identity.AccountID,p.Name,p.Slug,p.Description,p.Category,p.DeliveryType,p.DeliveryTerms,p.ChainID,token,p.PriceBaseUnits)
-	if err!=nil { http.Error(w,"product could not be updated",409); return }; n,_:=result.RowsAffected(); if n==0 { http.NotFound(w,r); return }
-	w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(map[string]string{"status":"updated"})
+	if r.Method != http.MethodPut {
+		w.Header().Set("Allow", http.MethodPut)
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	identity, ok := auth.SessionFromContext(r.Context())
+	if !ok || identity.AccountID == "" {
+		http.Error(w, "unauthorized", 401)
+		return
+	}
+	if h.DB == nil {
+		http.Error(w, "service unavailable", 503)
+		return
+	}
+	id := r.PathValue("id")
+	if id == "" {
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		if len(parts) > 0 {
+			id = parts[len(parts)-1]
+		}
+	}
+	if !uuidRE.MatchString(id) {
+		http.Error(w, "invalid product id", 400)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 24*1024)
+	defer r.Body.Close()
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	var p productRequest
+	if err := dec.Decode(&p); err != nil {
+		http.Error(w, "invalid request", 400)
+		return
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		http.Error(w, "invalid request", 400)
+		return
+	}
+	p.Name = strings.TrimSpace(p.Name)
+	p.Slug = strings.ToLower(strings.TrimSpace(p.Slug))
+	p.Description = strings.TrimSpace(p.Description)
+	p.DeliveryTerms = strings.TrimSpace(p.DeliveryTerms)
+	p.TokenAddress = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(p.TokenAddress)), "0x")
+	if len([]rune(p.Name)) < 2 || len([]rune(p.Name)) > 160 || !slugPattern.MatchString(p.Slug) || len(p.Slug) > 160 || len([]rune(p.Description)) < 20 || len([]rune(p.Description)) > 10000 || len([]rune(p.DeliveryTerms)) < 10 || len([]rune(p.DeliveryTerms)) > 4000 || p.ChainID <= 0 || len(p.TokenAddress) != 40 {
+		http.Error(w, "invalid product fields", 400)
+		return
+	}
+	for _, c := range p.TokenAddress {
+		if !strings.ContainsRune("0123456789abcdef", c) {
+			http.Error(w, "invalid token address", 400)
+			return
+		}
+	}
+	if !regexp.MustCompile("^[1-9][0-9]{0,77}$").MatchString(p.PriceBaseUnits) {
+		http.Error(w, "invalid price", 400)
+		return
+	}
+	switch p.Category {
+	case "electronics", "virtual_goods", "software", "development_services", "design_services", "other":
+	default:
+		http.Error(w, "invalid category", 400)
+		return
+	}
+	switch p.DeliveryType {
+	case "digital", "service", "physical":
+	default:
+		http.Error(w, "invalid delivery type", 400)
+		return
+	}
+	token, _ := hex.DecodeString(p.TokenAddress)
+	result, err := h.DB.ExecContext(r.Context(), `UPDATE products SET name=$3,slug=$4,description=$5,category=$6,delivery_type=$7,delivery_terms=$8,chain_id=$9,token_address=$10,price_base_units=$11::numeric,updated_at=now() WHERE id=$1::uuid AND merchant_account_id=$2::uuid AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=$2::uuid AND status='approved') AND status IN ('draft','paused','rejected')`, id, identity.AccountID, p.Name, p.Slug, p.Description, p.Category, p.DeliveryType, p.DeliveryTerms, p.ChainID, token, p.PriceBaseUnits)
+	if err != nil {
+		http.Error(w, "product could not be updated", 409)
+		return
+	}
+	n, _ := result.RowsAffected()
+	if n == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "updated"})
 }
 
 // SetProductStatus allows a merchant to pause a listing or submit a draft for
 // review. Activation remains an explicit platform-review operation.
 func (h Handler) SetProductStatus(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPatch { w.Header().Set("Allow",http.MethodPatch); http.Error(w,"method not allowed",405); return }
-	identity,ok:=auth.SessionFromContext(r.Context()); if !ok || identity.AccountID=="" { http.Error(w,"unauthorized",401); return }
-	if h.DB==nil { http.Error(w,"service unavailable",503); return }
-	id:=r.PathValue("id"); if id=="" { parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/"); if len(parts)>0 { id=parts[len(parts)-1] } }
-	if !uuidRE.MatchString(id) { http.Error(w,"invalid product id",400); return }
-	r.Body=http.MaxBytesReader(w,r.Body,4096); defer r.Body.Close(); dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields()
-	var req struct { Status string `json:"status"` }; if err:=dec.Decode(&req); err!=nil { http.Error(w,"invalid request",400); return }
-	var extra any; if err:=dec.Decode(&extra); !errors.Is(err,io.EOF) { http.Error(w,"invalid request",400); return }
-	if req.Status!="paused" && req.Status!="pending_review" { http.Error(w,"status transition not allowed",400); return }
-	result,err:=h.DB.ExecContext(r.Context(),`UPDATE products SET status=$3,updated_at=now() WHERE id=$1::uuid AND merchant_account_id=$2::uuid AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=$2::uuid AND status='approved') AND (($3='paused' AND status IN ('active','pending_review','draft')) OR ($3='pending_review' AND status IN ('draft','rejected','paused')))`,id,identity.AccountID,req.Status)
-	if err!=nil { http.Error(w,"product status could not be changed",409); return }; n,_:=result.RowsAffected(); if n==0 { http.NotFound(w,r); return }
-	w.Header().Set("Content-Type","application/json"); _=json.NewEncoder(w).Encode(map[string]string{"status":req.Status})
+	if r.Method != http.MethodPatch {
+		w.Header().Set("Allow", http.MethodPatch)
+		http.Error(w, "method not allowed", 405)
+		return
+	}
+	identity, ok := auth.SessionFromContext(r.Context())
+	if !ok || identity.AccountID == "" {
+		http.Error(w, "unauthorized", 401)
+		return
+	}
+	if h.DB == nil {
+		http.Error(w, "service unavailable", 503)
+		return
+	}
+	id := r.PathValue("id")
+	if id == "" {
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		if len(parts) > 0 {
+			id = parts[len(parts)-1]
+		}
+	}
+	if !uuidRE.MatchString(id) {
+		http.Error(w, "invalid product id", 400)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	defer r.Body.Close()
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := dec.Decode(&req); err != nil {
+		http.Error(w, "invalid request", 400)
+		return
+	}
+	var extra any
+	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
+		http.Error(w, "invalid request", 400)
+		return
+	}
+	if req.Status != "paused" && req.Status != "pending_review" {
+		http.Error(w, "status transition not allowed", 400)
+		return
+	}
+	result, err := h.DB.ExecContext(r.Context(), `UPDATE products SET status=$3,updated_at=now() WHERE id=$1::uuid AND merchant_account_id=$2::uuid AND EXISTS (SELECT 1 FROM merchant_profiles WHERE account_id=$2::uuid AND status='approved') AND (($3='paused' AND status IN ('active','pending_review','draft')) OR ($3='pending_review' AND status IN ('draft','rejected','paused')))`, id, identity.AccountID, req.Status)
+	if err != nil {
+		http.Error(w, "product status could not be changed", 409)
+		return
+	}
+	n, _ := result.RowsAffected()
+	if n == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": req.Status})
 }
