@@ -135,7 +135,7 @@ func parseSIWEMessage(message string) (SIWEClaims, time.Time, time.Time, time.Ti
 		}
 	}
 	parsedURI, err := url.Parse(values["URI"])
-	if err != nil || parsedURI.Scheme == "" || parsedURI.Host == "" || !strings.EqualFold(parsedURI.Host, domain) {
+	if err != nil || parsedURI.Scheme != "https" || parsedURI.Host == "" || !strings.EqualFold(parsedURI.Host, domain) {
 		return fail(errors.New("SIWE URI does not match domain"))
 	}
 	issuedAt, err := time.Parse(time.RFC3339, values["Issued At"])
