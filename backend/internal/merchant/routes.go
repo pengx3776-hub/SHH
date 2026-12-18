@@ -21,6 +21,7 @@ func RegisterRoutes(mux *http.ServeMux, db *sql.DB) {
 	mux.Handle("POST /api/merchant/products", protect(http.HandlerFunc(h.CreateProduct)))
 	mux.Handle("PUT /api/merchant/products/{id}", protect(http.HandlerFunc(h.UpdateProduct)))
 	mux.Handle("PATCH /api/merchant/products/{id}/status", protect(http.HandlerFunc(h.SetProductStatus)))
+	mux.Handle("POST /api/admin/products/{id}/review", protect(http.HandlerFunc(h.ReviewProduct)))
 	mux.Handle("GET /api/products", http.HandlerFunc(h.ListProducts))
 	mux.Handle("GET /api/admin/merchants/pending", protect(http.HandlerFunc(h.PendingApplications)))
 	mux.Handle("POST /api/admin/merchants/{account_id}/review", protect(http.HandlerFunc(h.ReviewApplication)))
