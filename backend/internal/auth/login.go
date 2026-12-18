@@ -13,10 +13,19 @@ type ChallengeStore interface {
  Consume(nonce, domain, uri, address string, chainID int64, now time.Time) (Challenge, error)
 }
 
+// SIWEClaims are fields parsed from the exact message whose signature was verified.
+type SIWEClaims struct {
+ Domain string
+ URI string
+ Address string
+ ChainID int64
+ Nonce string
+}
+
 // SIWEVerifier must parse the complete EIP-4361 message, verify its EIP-191
-// signature and return the recovered Ethereum address.
+// signature, and return claims extracted from that signed message.
 type SIWEVerifier interface {
- Verify(message, signature string) (recoveredAddress string, err error)
+ Verify(message, signature string) (SIWEClaims, error)
 }
 
 type LoginRequest struct {
@@ -29,14 +38,18 @@ type LoginRequest struct {
  Nonce string
 }
 
-// VerifyLogin must succeed before any session is issued.
+// VerifyLogin compares signed message claims with the request and stored
+// challenge. Session creation must happen only after this succeeds.
 func VerifyLogin(store ChallengeStore, verifier SIWEVerifier, req LoginRequest, now time.Time) error {
  if store == nil || verifier == nil { return errors.New("authentication unavailable") }
  if req.Message == "" || req.Signature == "" { return errors.New("missing SIWE message or signature") }
- recovered, err := verifier.Verify(req.Message, req.Signature)
+ claims, err := verifier.Verify(req.Message, req.Signature)
  if err != nil { return errors.New("invalid wallet signature") }
- if recovered == "" || !strings.EqualFold(recovered, req.Address) { return errors.New("signer address mismatch") }
- _, err = store.Consume(req.Nonce, req.Domain, req.URI, req.Address, req.ChainID, now)
+ if !strings.EqualFold(claims.Address, req.Address) || claims.Domain != req.Domain ||
+  claims.URI != req.URI || claims.ChainID != req.ChainID || claims.Nonce != req.Nonce {
+  return errors.New("signed message claims mismatch")
+ }
+ _, err = store.Consume(claims.Nonce, claims.Domain, claims.URI, claims.Address, claims.ChainID, now)
  if err != nil { return errors.New("challenge missing, expired, mismatched, or already used") }
  return nil
 }
