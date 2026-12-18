@@ -12,6 +12,7 @@ type PaymentLog struct {
     TxHash []byte
     LogIndex int
     BlockHash []byte
+    BlockNumber int64
     OrderID string
     TokenAddress []byte
     Amount string
@@ -23,7 +24,7 @@ type PaymentLog struct {
 // the canonical block hash and configured confirmation depth.
 func RecordFinalizedPayment(ctx context.Context, db *sql.DB, event PaymentLog, requiredConfirmations uint64) error {
     if db == nil { return errors.New("chainwatch database is nil") }
-    if event.ChainID <= 0 || len(event.TxHash)!=32 || len(event.BlockHash)!=32 || len(event.TokenAddress)!=20 || event.LogIndex<0 || event.OrderID=="" || event.Amount=="" { return errors.New("invalid payment log") }
+    if event.ChainID <= 0 || len(event.TxHash)!=32 || len(event.BlockHash)!=32 || event.BlockNumber<0 || len(event.TokenAddress)!=20 || event.LogIndex<0 || event.OrderID=="" || event.Amount=="" { return errors.New("invalid payment log") }
     if requiredConfirmations == 0 || event.Confirmations < requiredConfirmations { return errors.New("payment log is not finalized") }
     tx, err := db.BeginTx(ctx,nil)
     if err != nil { return fmt.Errorf("begin payment ingest: %w",err) }
@@ -42,7 +43,7 @@ func RecordFinalizedPayment(ctx context.Context, db *sql.DB, event PaymentLog, r
         if err==nil && exists { return tx.Commit() }
         return errors.New("order is not awaiting payment")
     }
-    inserted,err:=tx.ExecContext(ctx, `INSERT INTO chain_events(chain_id,tx_hash,log_index,block_hash,order_id,finalized) VALUES($1,$2,$3,$4,$5::uuid,true) ON CONFLICT(chain_id,tx_hash,log_index) DO NOTHING`,event.ChainID,event.TxHash,event.LogIndex,event.BlockHash,event.OrderID)
+    inserted,err:=tx.ExecContext(ctx, `INSERT INTO chain_events(chain_id,tx_hash,log_index,block_hash,block_number,order_id,finalized,finalized_at,canonical) VALUES($1,$2,$3,$4,$5,$6::uuid,true,now(),true) ON CONFLICT(chain_id,tx_hash,log_index) DO NOTHING`,event.ChainID,event.TxHash,event.LogIndex,event.BlockHash,event.BlockNumber,event.OrderID)
     if err!=nil { return fmt.Errorf("record chain event: %w",err) }
     insertedCount,err:=inserted.RowsAffected()
     if err!=nil { return fmt.Errorf("check chain event insert: %w",err) }
