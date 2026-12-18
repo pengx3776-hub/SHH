@@ -46,9 +46,10 @@ func recordFinalizedPaymentTx(ctx context.Context, tx *sql.Tx, event PaymentLog,
     if errors.Is(err,sql.ErrNoRows) { return errors.New("payment references unknown order") }
     if err!=nil { return fmt.Errorf("load order: %w",err) }
     if chainID!=event.ChainID || string(token)!=string(event.TokenAddress) || amount!=event.Amount { return errors.New("payment does not match order terms") }
-    if state!="created" && state!="payment_authorized" {
+    if state=="created" { return errors.New("order is not payment authorized") }
+    if state!="payment_authorized" {
         var exists bool
-        err=tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM chain_events WHERE chain_id=$1 AND tx_hash=$2 AND log_index=$3 AND order_id=$4::uuid AND finalized=true)`,event.ChainID,event.TxHash,event.LogIndex,event.OrderID).Scan(&exists)
+        err=tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM chain_events WHERE chain_id=$1 AND tx_hash=$2 AND log_index=$3 AND order_id=$4::uuid AND finalized=true AND canonical=true AND block_hash=$5 AND block_number=$6)`,event.ChainID,event.TxHash,event.LogIndex,event.OrderID,event.BlockHash,event.BlockNumber).Scan(&exists)
         if err!=nil { return fmt.Errorf("check indexed payment: %w",err) }
         if exists { return nil }
         return errors.New("order is not awaiting payment")
@@ -58,7 +59,7 @@ func recordFinalizedPaymentTx(ctx context.Context, tx *sql.Tx, event PaymentLog,
     insertedCount,err:=inserted.RowsAffected()
     if err!=nil { return fmt.Errorf("check chain event insert: %w",err) }
     if insertedCount!=1 { return errors.New("chain event already indexed or conflicts with another order") }
-    result,err:=tx.ExecContext(ctx, `UPDATE orders SET state='funded',compliance_hold=true,version=version+1 WHERE id=$1::uuid AND state IN ('created','payment_authorized')`,event.OrderID)
+    result,err:=tx.ExecContext(ctx, `UPDATE orders SET state='funded',compliance_hold=true,version=version+1 WHERE id=$1::uuid AND state='payment_authorized'`,event.OrderID)
     if err!=nil { return fmt.Errorf("fund order: %w",err) }
     n,err:=result.RowsAffected()
     if err!=nil || n!=1 { return errors.New("order funding state conflict") }
