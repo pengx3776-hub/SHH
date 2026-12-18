@@ -1,8 +1,8 @@
 package merchant
 
 import (
-	"database/sql"
-	"net/http"
+		"net/http"
+	"net/http/httptest"
 	"testing"
 )
 
@@ -28,4 +28,3 @@ func TestRegisterRoutesMountsExpectedEndpoints(t *testing.T) {
 	}
 }
 
-var _ *sql.DB
