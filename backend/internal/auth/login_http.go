@@ -24,6 +24,7 @@ type LoginHandler struct {
 // challenge, and only then issues a session. The verifier must perform full
 // EIP-4361 parsing and EIP-191 signature recovery.
 func (h LoginHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	setAuthNoStoreHeaders(w)
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
