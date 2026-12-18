@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/pengx3776-hub/SHH/backend/internal/merchant"
+	"github.com/pengx3776-hub/SHH/backend/internal/order"
 )
 
 // NewHandler assembles the HTTP API. The caller owns DB lifecycle and server
@@ -33,5 +34,6 @@ func NewHandler(db *sql.DB) http.Handler {
 		_ = json.NewEncoder(w).Encode(map[string]string{"status": "ready"})
 	})
 	merchant.RegisterRoutes(mux, db)
+	order.RegisterRoutes(mux, db)
 	return mux
 }
