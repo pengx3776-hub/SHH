@@ -6,6 +6,7 @@ import (
     "errors"
     "io"
     "net/http"
+    "math/big"
 )
 
 // CreateFromProduct creates an order using the active listing's server-side
@@ -18,7 +19,7 @@ func (h HTTPHandler) CreateFromProduct(w http.ResponseWriter, r *http.Request) {
     if h.DB == nil { http.Error(w, "service unavailable", 503); return }
     productID := r.PathValue("id")
     if !uuidPattern.MatchString(productID) { http.Error(w, "invalid product id", 400); return }
-    var req struct { ID string `json:"id"` }
+    var req struct { ID string `json:"id"`; Quantity *int64 `json:"quantity"` }
     if r.Body != nil && r.ContentLength != 0 {
         r.Body = http.MaxBytesReader(w, r.Body, 4096)
         defer r.Body.Close()
@@ -27,6 +28,9 @@ func (h HTTPHandler) CreateFromProduct(w http.ResponseWriter, r *http.Request) {
         var extra any
         if err := dec.Decode(&extra); err != io.EOF { http.Error(w, "invalid request", 400); return }
     }
+    quantity := int64(1)
+    if req.Quantity != nil { quantity = *req.Quantity }
+    if quantity < 1 || quantity > 1000 { http.Error(w, "invalid quantity", 400); return }
     if req.ID == "" {
         var err error
         req.ID, err = newUUID()
@@ -45,16 +49,21 @@ func (h HTTPHandler) CreateFromProduct(w http.ResponseWriter, r *http.Request) {
     if errors.Is(err, sql.ErrNoRows) { http.NotFound(w,r); return }
     if err != nil { http.Error(w, "database error", 500); return }
     if sellerID == buyerID { http.Error(w, "cannot buy own product", 409); return }
+    unit, valid := new(big.Int).SetString(amount, 10)
+    if !valid || unit.Sign() <= 0 { http.Error(w, "invalid product price", 500); return }
+    total := new(big.Int).Mul(unit, big.NewInt(quantity))
+    if total.BitLen() > 256 { http.Error(w, "order amount too large", 400); return }
+    amount = total.String()
     var reserved int64
     if stock.Valid {
-        if stock.Int64 <= 0 { http.Error(w, "out of stock", 409); return }
-        result, err := tx.ExecContext(r.Context(), `UPDATE products SET stock_available=stock_available-1 WHERE id=$1::uuid AND stock_available>0`, productID)
+        if stock.Int64 < quantity { http.Error(w, "out of stock", 409); return }
+        result, err := tx.ExecContext(r.Context(), `UPDATE products SET stock_available=stock_available-$2 WHERE id=$1::uuid AND stock_available >= $2`, productID,quantity)
         if err != nil { http.Error(w, "inventory unavailable", 500); return }
-        reserved = 1
+        reserved = quantity
         n, err := result.RowsAffected()
         if err != nil || n != 1 { http.Error(w, "inventory unavailable", 409); return }
     }
-    _, err = tx.ExecContext(r.Context(), `INSERT INTO orders(id,buyer_id,seller_id,chain_id,token_address,amount,state,compliance_hold,product_id,stock_reserved) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,'created',true,$7::uuid,$8)`, req.ID,buyerID,sellerID,chainID,token,amount,productID,reserved)
+    _, err = tx.ExecContext(r.Context(), `INSERT INTO orders(id,buyer_id,seller_id,chain_id,token_address,amount,state,compliance_hold,product_id,stock_reserved,quantity) VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6::numeric,'created',true,$7::uuid,$8,$9)`, req.ID,buyerID,sellerID,chainID,token,amount,productID,reserved,quantity)
     if err != nil { http.Error(w, "order could not be created", 409); return }
     _, err = tx.ExecContext(r.Context(), `INSERT INTO order_audit(order_id,actor_id,action,new_state) VALUES($1::uuid,$2::uuid,'create_from_product','created')`, req.ID,buyerID)
     if err != nil { http.Error(w, "order audit unavailable", 500); return }
