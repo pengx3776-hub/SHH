@@ -2,6 +2,7 @@ package order
 
 import (
  "context"
+ "crypto/rand"
  "database/sql"
  "encoding/hex"
  "encoding/json"
@@ -250,4 +251,14 @@ func (h HTTPHandler) OpenDispute(w http.ResponseWriter, r *http.Request) {
  _,err=tx.ExecContext(r.Context(),`INSERT INTO order_audit(order_id,actor_id,action,old_state,new_state) VALUES($1,$2,'dispute_opened',$3,'disputed')`,id,actorID,state)
  if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }; if err=tx.Commit(); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
  w.Header().Set("Content-Type","application/json"); w.WriteHeader(http.StatusCreated); _=json.NewEncoder(w).Encode(map[string]string{"dispute_id":disputeID,"status":"open"})
+}
+
+// newUUID creates an RFC 4122 version 4 identifier using cryptographic randomness.
+func newUUID() (string,error) {
+ var b [16]byte
+ if _,err:=rand.Read(b[:]); err!=nil { return "",err }
+ b[6]=(b[6]&0x0f)|0x40
+ b[8]=(b[8]&0x3f)|0x80
+ raw:=hex.EncodeToString(b[:])
+ return raw[:8]+"-"+raw[8:12]+"-"+raw[12:16]+"-"+raw[16:20]+"-"+raw[20:],nil
 }
