@@ -218,3 +218,36 @@ func (h HTTPHandler) Cancel(w http.ResponseWriter, r *http.Request) {
  w.Header().Set("Content-Type","application/json")
  _=json.NewEncoder(w).Encode(map[string]string{"status":"cancelled"})
 }
+
+// OpenDispute allows either order participant to open a dispute while the
+// order is funded or delivered. Evidence references must be opaque IDs from
+// a separately authenticated evidence-upload service, not arbitrary URLs.
+func (h HTTPHandler) OpenDispute(w http.ResponseWriter, r *http.Request) {
+ if r.Method!=http.MethodPost { w.Header().Set("Allow",http.MethodPost); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+ actorID,ok:=authenticatedBuyer(r); if !ok { actorID,ok=authenticatedSeller(r) }; if !ok { http.Error(w,"unauthorized",http.StatusUnauthorized); return }
+ if h.DB==nil { http.Error(w,"service unavailable",http.StatusServiceUnavailable); return }
+ id:=r.PathValue("id"); if id=="" { parts:=strings.Split(strings.Trim(r.URL.Path,"/"),"/"); if len(parts)>1 { id=parts[len(parts)-2] } }
+ if !uuidPattern.MatchString(id) { http.Error(w,"invalid order id",http.StatusBadRequest); return }
+ r.Body=http.MaxBytesReader(w,r.Body,16*1024); defer r.Body.Close()
+ dec:=json.NewDecoder(r.Body); dec.DisallowUnknownFields()
+ var req struct { Reason string `json:"reason"`; EvidenceRefs []string `json:"evidence_refs"` }
+ if err:=dec.Decode(&req); err!=nil { http.Error(w,"invalid request",http.StatusBadRequest); return }
+ var extra any; if err:=dec.Decode(&extra); !errors.Is(err,io.EOF) { http.Error(w,"invalid request",http.StatusBadRequest); return }
+ req.Reason=strings.TrimSpace(req.Reason)
+ if len(req.Reason)<20 || len(req.Reason)>2000 || len(req.EvidenceRefs)>10 { http.Error(w,"invalid dispute details",http.StatusBadRequest); return }
+ for _,ref:=range req.EvidenceRefs { if !uuidPattern.MatchString(ref) { http.Error(w,"invalid evidence reference",http.StatusBadRequest); return } }
+ disputeID,err:=newUUID(); if err!=nil { http.Error(w,"service unavailable",http.StatusInternalServerError); return }
+ evidenceJSON,err:=json.Marshal(req.EvidenceRefs); if err!=nil { http.Error(w,"invalid evidence",http.StatusBadRequest); return }
+ tx,err:=h.DB.BeginTx(r.Context(),nil); if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }; defer tx.Rollback()
+ var state string
+ err=tx.QueryRowContext(r.Context(),`SELECT state FROM orders WHERE id=$1 AND (buyer_id=$2 OR seller_id=$2) FOR UPDATE`,id,actorID).Scan(&state)
+ if errors.Is(err,sql.ErrNoRows) { http.NotFound(w,r); return }; if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ if state!="funded" && state!="delivered" { http.Error(w,"order cannot be disputed",http.StatusConflict); return }
+ _,err=tx.ExecContext(r.Context(),`INSERT INTO order_disputes(id,order_id,opened_by,reason,evidence_refs) VALUES($1,$2,$3,$4,$5::jsonb)`,disputeID,id,actorID,req.Reason,string(evidenceJSON))
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ result,err:=tx.ExecContext(r.Context(),`UPDATE orders SET state='disputed',version=version+1 WHERE id=$1 AND state=$2`,id,state)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }; changed,err:=result.RowsAffected(); if err!=nil || changed!=1 { http.Error(w,"order state conflict",http.StatusConflict); return }
+ _,err=tx.ExecContext(r.Context(),`INSERT INTO order_audit(order_id,actor_id,action,old_state,new_state) VALUES($1,$2,'dispute_opened',$3,'disputed')`,id,actorID,state)
+ if err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }; if err=tx.Commit(); err!=nil { http.Error(w,"database error",http.StatusInternalServerError); return }
+ w.Header().Set("Content-Type","application/json"); w.WriteHeader(http.StatusCreated); _=json.NewEncoder(w).Encode(map[string]string{"dispute_id":disputeID,"status":"open"})
+}
