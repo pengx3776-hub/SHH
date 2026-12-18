@@ -131,7 +131,7 @@ func (h Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "service unavailable", 503)
 		return
 	}
-	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,name,slug,description,category,delivery_type,delivery_terms,chain_id,'0x'||encode(token_address,'hex'),price_base_units::text,status,created_at::text FROM products WHERE status='active' AND EXISTS (SELECT 1 FROM merchant_profiles m WHERE m.account_id=products.merchant_account_id AND m.status='approved') ORDER BY created_at DESC,id DESC LIMIT 100`)
+	rows, err := h.DB.QueryContext(r.Context(), `SELECT id::text,name,slug,description,category,delivery_type,delivery_terms,chain_id,'0x'||encode(token_address,'hex'),price_base_units::text,status,created_at::text,stock_available FROM products WHERE status='active' AND EXISTS (SELECT 1 FROM merchant_profiles m WHERE m.account_id=products.merchant_account_id AND m.status='approved') ORDER BY created_at DESC,id DESC LIMIT 100`)
 	if err != nil {
 		http.Error(w, "database error", 500)
 		return
@@ -150,11 +150,12 @@ func (h Handler) ListProducts(w http.ResponseWriter, r *http.Request) {
 		PriceBaseUnits string `json:"price_base_units"`
 		Status         string `json:"status"`
 		CreatedAt      string `json:"created_at"`
+		StockAvailable *int64 `json:"stock_available"`
 	}
 	out := make([]item, 0)
 	for rows.Next() {
 		var v item
-		if err := rows.Scan(&v.ID, &v.Name, &v.Slug, &v.Description, &v.Category, &v.DeliveryType, &v.DeliveryTerms, &v.ChainID, &v.TokenAddress, &v.PriceBaseUnits, &v.Status, &v.CreatedAt); err != nil {
+		if err := rows.Scan(&v.ID, &v.Name, &v.Slug, &v.Description, &v.Category, &v.DeliveryType, &v.DeliveryTerms, &v.ChainID, &v.TokenAddress, &v.PriceBaseUnits, &v.Status, &v.CreatedAt, &v.StockAvailable); err != nil {
 			http.Error(w, "database error", 500)
 			return
 		}
