@@ -29,10 +29,6 @@ type SessionMiddleware struct {
 }
 
 func (m SessionMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if m.DB == nil || m.Next == nil {
-		http.Error(w, "authentication unavailable", http.StatusServiceUnavailable)
-		return
-	}
 	header := r.Header.Get("Authorization")
 	if !strings.HasPrefix(header, "Bearer ") {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
@@ -41,6 +37,10 @@ func (m SessionMiddleware) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token := strings.TrimSpace(strings.TrimPrefix(header, "Bearer "))
 	if token == "" || strings.ContainsAny(token, " \t\r\n") {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	if m.DB == nil || m.Next == nil {
+		http.Error(w, "authentication unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	digest := sha256.Sum256([]byte(token))
