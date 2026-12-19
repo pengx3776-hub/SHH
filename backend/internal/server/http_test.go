@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
- "strings"
 )
 
 func TestLiveHealthDoesNotRequireDatabase(t *testing.T) {
@@ -57,7 +57,14 @@ func TestWalletAuthRoutesAreMountedAndFailClosedWithoutDatabase(t *testing.T) {
 	logout := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
 	logoutRec := httptest.NewRecorder()
 	h.ServeHTTP(logoutRec, logout)
-	if logoutRec.Code != http.StatusServiceUnavailable {
-		t.Fatalf("logout route got %d, want 503", logoutRec.Code)
+	if logoutRec.Code != http.StatusUnauthorized {
+		t.Fatalf("logout route got %d, want 401", logoutRec.Code)
+	}
+	logoutWithToken := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)
+	logoutWithToken.Header.Set("Authorization", "Bearer test-token")
+	withTokenRec := httptest.NewRecorder()
+	h.ServeHTTP(withTokenRec, logoutWithToken)
+	if withTokenRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("logout with token got %d, want 503", withTokenRec.Code)
 	}
 }
