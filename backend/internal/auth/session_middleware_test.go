@@ -107,3 +107,26 @@ func TestSessionMiddlewareReturnsServiceUnavailableOnDatabaseFailure(t *testing.
 		t.Fatal(err)
 	}
 }
+
+func TestSessionMiddlewareWithoutDatabase(t *testing.T) {
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Fatal("handler must not be called") })
+	m := SessionMiddleware{Next: next}
+	for _, tc := range []struct {
+		header string
+		want   int
+	}{
+		{"", http.StatusUnauthorized},
+		{"Basic abc", http.StatusUnauthorized},
+		{"Bearer ", http.StatusUnauthorized},
+		{"Bearer a b", http.StatusUnauthorized},
+		{"Bearer token", http.StatusServiceUnavailable},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/private", nil)
+		req.Header.Set("Authorization", tc.header)
+		rec := httptest.NewRecorder()
+		m.ServeHTTP(rec, req)
+		if rec.Code != tc.want {
+			t.Errorf("header %q: got %d, want %d", tc.header, rec.Code, tc.want)
+		}
+	}
+}
